@@ -433,7 +433,7 @@ flowchart LR
 
 - **record（JDK 14 预览 / 16 转正）**：不可变数据载体，自动生成构造器、equals/hashCode/toString；字段 final；可 implements 接口但**不能 extends**；紧凑构造器可做参数校验。本质是受限类（final + final 字段），配套 `Record` 反射 API（getRecordComponents）；
 - **sealed（15 预览 / 17 转正）**：`sealed interface Shape permits Circle, Square` 限定继承集，配合 record 构成「代数数据类型」；
-- **switch 表达式（14 预览 / 17 后逐步转正）**：箭头语法无 fall-through、可作表达式返回值；`yield` 返回值；
+- **switch 表达式（12/13 预览 / 14 转正，JEP 361）**：箭头语法无 fall-through、可作表达式返回值；`yield` 返回值。注意与「switch 模式匹配」（17 预览 / 21 转正）区分——表达式本身 14 就已转正；
 - **模式匹配**：instanceof 模式（16 转正）→ switch 模式匹配（21 转正）→ record 模式（21 转正）——解构 + 类型收窄 + 穷尽性检查，是「用类型安全的方式消灭强转与 if-else 链」。
 
 ### 7.4 并发革命：虚拟线程与结构化并发（详见 03-concurrency.md 第 9 节）
@@ -446,7 +446,7 @@ flowchart LR
 | 版本 | 关键特性 |
 |---|---|
 | 8 (2014) | Lambda/Stream/Optional/默认方法/java.time/CompletableFuture/重复注解 |
-| 9 (2017) | JPMS 模块化、接口私有方法、List.of/Map.of、try-with-resources 增强、Math.fma（FMA 融合乘加，JDK-8160838） |
+| 9 (2017) | JPMS 模块化、接口私有方法、List.of/Map.of、try-with-resources 增强、Math.fma（融合乘加） |
 | 10 | var 局部变量推断（仅局部变量；`var x = new ArrayList<>()` 推断为 Object 元素——坑） |
 | 11 (LTS) | 单文件源码启动、ZGC 实验、HttpClient 转正、String.repeat/strip |
 | 12/13 | switch 表达式预览、文本块预览 |

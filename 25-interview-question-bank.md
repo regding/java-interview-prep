@@ -184,7 +184,7 @@ flowchart TD
 7. 【Redis】大 key 怎么治理？→ 拆分（hash 分片/按时间分桶）+ 渐进式删除（scan/拆分命令）+ 监控发现（详见 06 章 §九）。
 8. 【Kafka】Kafka 为什么吞吐高？→ 顺序写磁盘 + 页缓存 + 零拷贝（sendfile）+ 批量与压缩（详见 08 章 §2 与 11 章 §零拷贝）。
 9. 【Kafka】消息不丢失怎么保证？→ 生产者 acks=all + 重试；broker 副本同步；消费者手动提交 + 幂等（详见 08 章 §6）。
-10. 【并发】synchronized 锁升级过程？→ 无锁 → 偏向锁 → 轻量级锁（CAS 自旋）→ 重量级锁（Monitor），JDK15+ 默认偏向锁废弃（详见 03 章 §2）。
+10. 【并发】synchronized 锁升级过程？→ 轻量级锁（CAS 自旋）→ 重量级锁（Monitor）；偏向锁 JDK 15 废弃、18 已移除（详见 03 章 §2）。
 11. 【JVM】对象在堆上的分配与回收过程？→ 栈上分配/TLAB → Eden → Survivor 复制 → Old 标记整理；大对象直接进 Old（详见 02 章 §1/§3）。
 12. 【Spring】Spring Boot 自动装配原理？→ @SpringBootApplication → @EnableAutoConfiguration → META-INF/spring.factories（Boot 3 为 AutoConfiguration.imports）按条件装配（详见 14 章 §1）。
 13. 【分布式】限流算法对比与选型？→ 固定窗口（临界突刺）/ 滑动窗口 / 漏桶（匀速）/ 令牌桶（允许突发）；单机 Guava RateLimiter，集群 Redis + Lua（详见 17 章 §4）。
