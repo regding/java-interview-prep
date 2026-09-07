@@ -13,7 +13,7 @@
 4. 受检异常的哲学是「可恢复才受检」，异常吞掉是评审红线，try-with-resources 的 suppressed 机制必须吃透；
 5. IO 演进路线是「阻塞 → 多路复用 → 异步」，零拷贝（sendfile/mmap）与堆外内存是高性能网络编程的基石；
 6. 序列化选型是协议、性能、安全、跨语言四维权衡，serialVersionUID 是 Java 原生序列化兼容性的命门；
-7. Java 8~25 的主线：函数式（Lambda/Stream）→ 数据类（record/sealed/模式匹配）→ 并发革命（虚拟线程/结构化并发），每个特性都要能讲出「解决什么问题、代价是什么」。
+7. Java 8~27 的主线：函数式（Lambda/Stream）→ 数据类（record/sealed/模式匹配）→ 并发革命（虚拟线程/结构化并发），每个特性都要能讲出「解决什么问题、代价是什么」。
 
 ---
 
@@ -27,7 +27,7 @@
 - [4. 异常体系：设计哲学与最佳实践](#4-异常体系设计哲学与最佳实践)
 - [5. IO/NIO/AIO：演进、零拷贝与 Selector](#5-ionioaio演进零拷贝与-selector)
 - [6. 序列化：选型、兼容性与安全](#6-序列化选型兼容性与安全)
-- [7. Java 8~25 新特性全景：主线与原理](#7-java-825-新特性全景主线与原理)
+- [7. Java 8~27 新特性全景：主线与原理](#7-java-827-新特性全景主线与原理)
 - [8. 考点速查表](#8-考点速查表)
 
 ## 1. 泛型：类型擦除、PECS 与桥方法
@@ -414,7 +414,7 @@ flowchart LR
 
 ---
 
-## 7. Java 8~25 新特性全景：主线与原理
+## 7. Java 8~27 新特性全景：主线与原理
 
 ### 7.1 函数式：Lambda 与 Stream 的原理
 
@@ -439,9 +439,13 @@ flowchart LR
 ### 7.4 并发革命：虚拟线程与结构化并发（详见 03-concurrency.md 第 9 节）
 
 - 虚拟线程（JDK 19 预览 / **21 转正 JEP 444**）：JVM 调度的轻量线程，阻塞时自动从载体线程卸载（unmount），百万级并发成为可能；适合 IO 密集；**JDK 24 JEP 491 修复了 synchronized 导致的 pinning**（见 03 章 §9.1），虚拟线程进入 synchronized 不再钉死载体线程；
-- 结构化并发：`StructuredTaskScope` 让并发任务的「生命周期跟随代码块」、统一错误处理与取消；**JDK 19 孵化 → 21/22/23/24 四次预览（JEP 453/462/480/499）→ 25 第五次预览（JEP 505），截至 Java 25 仍是预览、未转正**；与之配套的 `ScopedValue` 已在 **Java 25 JEP 506 转正**为标准 API。
+- 结构化并发：`StructuredTaskScope` 让并发任务的「生命周期跟随代码块」、统一错误处理与取消；**JDK 19 孵化 → 21/22/23/24 四次预览（JEP 453/462/480/499）→ 25 第五次预览（JEP 505）→ 26 第六次（JEP 525）/ 27 第七次预览（JEP 533，截至 JDK 27 仍未转正）**；与之配套的 `ScopedValue` 已在 **Java 25 JEP 506 转正**为标准 API。
+- **JDK 26（2026-03-17 GA，非 LTS）要点**：HttpClient 支持 **HTTP/3**（JEP 517）、**AOT 对象缓存支持任意 GC**（JEP 516，修复 24 的 AOT 在 ZGC 下不可用）、深反射改 final 字段开始运行时告警（JEP 500，"final 真的 final"铺路）、**Applet API 彻底移除**（JEP 504）、G1 减同步提吞吐（JEP 522）；预览线全部原地续期未转正。
+- **JDK 27（2026-09-15 GA，非 LTS）要点**：**G1 成为全环境默认 GC**（JEP 523）、**紧凑对象头默认开启**（JEP 534，96bit→64bit，海量小对象内存显著下降）、TLS 1.3 后量子混合密钥交换默认启用（JEP 527）、JFR 记录脱敏（JEP 536）；**JVMCI/Graal 编译器接口整体移除**（JDK 25 起 Graal JIT 已不随 JDK 提供，native-image 转为 GraalVM 产品能力，AOT 目标由 Leyden 承接）。
+- **Valhalla 时间线**：值类型仍未到来，但 **JEP 401 Value Objects (Preview) 已 Targeted 到 JDK 28**（2027-03）——「25/26/27 无值类，28 才有首个预览」是版本体感考点。
+- **LTS 判断**：21/25 是 LTS，26/27 非 LTS，**下一个 LTS 是 29（2027-09）**；Oracle 对 25 的支持到 2030-09（Extended 2033-09），Temurin 25 到 2031-09。
 
-### 7.5 版本时间线（JDK 8 → 25）
+### 7.5 版本时间线（JDK 8 → 27）
 
 | 版本 | 关键特性 |
 |---|---|
@@ -459,9 +463,11 @@ flowchart LR
 | 22 | Unnamed Variables & Patterns 转正（JEP 456）、Foreign Function & Memory API 转正（JEP 454）、Stream Gatherers 预览（JEP 461） |
 | 23 | Markdown 文档注释（JEP 467）、ZGC 分代默认开启（JEP 474）；**String Templates 在 23 被彻底撤回（设计废弃，从未转正）**；Primitive Types in Patterns 预览（JEP 455） |
 | 24 | **Compact Object Headers 实验（JEP 450）**、**JEP 491 修复虚拟线程 synchronized pinning**、Class-File API 转正（JEP 484）、Stream Gatherers 转正（JEP 485）、Primitive Types in Patterns 第二预览（JEP 488） |
-| 25 (LTS) | **Compact Object Headers 转正（JEP 519，原 24 实验）**、**ScopedValue 转正（JEP 506）**、Module Import 声明转正（JEP 511）、Flexible Constructor Bodies 转正（JEP 513）；Structured Concurrency 第五次预览（JEP 505）、Primitive Types in Patterns 第三预览（JEP 507）——两者仍处预览；Valhalla 仅落地「模式中原始类型」预览，值类型/特化泛型尚未到来 |
+| 25 (LTS) | **Compact Object Headers 转正（JEP 519，原 24 实验）**、**ScopedValue 转正（JEP 506）**、Module Import 声明转正（JEP 511）、Flexible Constructor Bodies 转正（JEP 513）、**Compact Source Files 转正（JEP 512）**；Structured Concurrency 第五次预览（JEP 505）、Primitive Types in Patterns 第三预览（JEP 507）——两者仍处预览；Valhalla 仅落地「模式中原始类型」预览，值类型/特化泛型尚未到来 |
+| 26 | **HttpClient 支持 HTTP/3（JEP 517）**、AOT 对象缓存支持任意 GC（JEP 516）、深反射改 final 字段运行时告警（JEP 500）、**Applet API 移除（JEP 504）**、G1 减同步提吞吐（JEP 522）；结构化并发第六预览（JEP 525）、Lazy Constants 第二预览（JEP 526，Stable Values 改名）、Primitive Types 第四预览（JEP 530）——预览线全部未转正；**Thread.stop() 彻底移除** |
+| 27 | **G1 成为全环境默认 GC（JEP 523）**、**紧凑对象头默认开启（JEP 534，对象头 96→64 bit）**、TLS 1.3 后量子混合密钥交换（JEP 527）、JFR 数据脱敏（JEP 536）；**JVMCI 与 Graal 编译器接口整体移除**（Graal JIT 自 25 起不再随 JDK 提供）；结构化并发第七预览（JEP 533）仍未转正；**Value Objects 预览（JEP 401）已排入 JDK 28** |
 
-> 图示：Java 8 → 25 新特性演进时间线（主线 + 预览支线）
+> 图示：Java 8 → 27 新特性演进时间线（主线 + 预览支线）
 
 ```mermaid
 flowchart LR

@@ -158,42 +158,42 @@
 4. **系统设计有框架**：需求澄清 → 容量预估 → 架构图 → 核心流程 → 高可用 → 扩展性 → 风险与取舍，缺一不可（见 18 章方法论）。
 5. **主动暴露深度**：资深面试官更怕「什么都答得浅」，宁可少答两个题，也要把一个题挖到源码和权衡层面。
 
-## 五、生产状态（2026-08-25）
+## 五、生产状态（2026-09-07）
 
 | 文件 | 行数 | mermaid 图 | 状态 |
 |---|---|---|---|
 | [00-prerequisite.md](00-prerequisite.md) | 444 | 1 | ✅ 初学者入口 |
-| [01-java-core.md](01-java-core.md) | 530 | 3 | ✅ |
-| [02-jvm.md](02-jvm.md) | 557 | 4 | ✅ |
-| [03-concurrency.md](03-concurrency.md) | 612 | 4 | ✅ |
-| [04-collections-src.md](04-collections-src.md) | 577 | 4 | ✅ |
-| [05-mysql.md](05-mysql.md) | 610 | 4 | ✅ |
-| [06-redis.md](06-redis.md) | 594 | 5 | ✅ |
-| [07-elasticsearch.md](07-elasticsearch.md) | 545 | 4 | ✅ |
-| [08-kafka.md](08-kafka.md) | 556 | 4 | ✅ |
-| [09-rocketmq-rabbitmq.md](09-rocketmq-rabbitmq.md) | 539 | 4 | ✅ |
-| [10-zookeeper.md](10-zookeeper.md) | 528 | 5 | ✅ |
-| [11-netty.md](11-netty.md) | 496 | 5 | ✅ |
-| [12-dubbo-nginx.md](12-dubbo-nginx.md) | 496 | 4 | ✅ |
-| [13-spring-core.md](13-spring-core.md) | 570 | 4 | ✅ |
-| [14-spring-boot.md](14-spring-boot.md) | 542 | 4 | ✅ |
-| [15-spring-cloud-mybatis.md](15-spring-cloud-mybatis.md) | 616 | 5 | ✅ |
-| [16-distributed-basics.md](16-distributed-basics.md) | 639 | 6 | ✅ |
-| [17-high-concurrency.md](17-high-concurrency.md) | 569 | 5 | ✅ |
-| [18-system-design-methodology.md](18-system-design-methodology.md) | 561 | 5 | ✅ |
-| [19-system-design-cases-1.md](19-system-design-cases-1.md) | 597 | 7 | ✅ |
-| [20-system-design-cases-2.md](20-system-design-cases-2.md) | 624 | 9 | ✅ |
-| [21-cloud-native-bigdata.md](21-cloud-native-bigdata.md) | 485 | 4 | ✅ |
-| [22-engineering-practice.md](22-engineering-practice.md) | 514 | 4 | ✅ |
-| [23-algorithms.md](23-algorithms.md) | 607 | 4 | ✅ |
-| [24-senior-architect-skills.md](24-senior-architect-skills.md) | 476 | 3 | ✅ |
-| [25-interview-question-bank.md](25-interview-question-bank.md) | 508 | 4 | ✅ |
-| [26-github-repos-books.md](26-github-repos-books.md) | 198 | 0 | ✅ |
-| [27-event-driven-cqrs.md](27-event-driven-cqrs.md) | 478 | 6 | ✅ |
-| [28-architecture-patterns.md](28-architecture-patterns.md) | 483 | 5 | ✅ |
-| [29-observability-sre.md](29-observability-sre.md) | 466 | 5 | ✅ |
-| [30-data-api-design.md](30-data-api-design.md) | 485 | 3 | ✅ |
-| [31-ai-system-architecture.md](31-ai-system-architecture.md) | 598 | 8 | ✅ |
-| [32-emerging-trends.md](32-emerging-trends.md) | 214 | 0 | ✅ |
+| [01-java-core.md](01-java-core.md) | 541 | 3 | ✅ |
+| [02-jvm.md](02-jvm.md) | 566 | 4 | ✅ |
+| [03-concurrency.md](03-concurrency.md) | 617 | 4 | ✅ |
+| [04-collections-src.md](04-collections-src.md) | 582 | 4 | ✅ |
+| [05-mysql.md](05-mysql.md) | 615 | 4 | ✅ |
+| [06-redis.md](06-redis.md) | 599 | 5 | ✅ |
+| [07-elasticsearch.md](07-elasticsearch.md) | 551 | 4 | ✅ |
+| [08-kafka.md](08-kafka.md) | 563 | 4 | ✅ |
+| [09-rocketmq-rabbitmq.md](09-rocketmq-rabbitmq.md) | 545 | 4 | ✅ |
+| [10-zookeeper.md](10-zookeeper.md) | 533 | 5 | ✅ |
+| [11-netty.md](11-netty.md) | 501 | 5 | ✅ |
+| [12-dubbo-nginx.md](12-dubbo-nginx.md) | 503 | 4 | ✅ |
+| [13-spring-core.md](13-spring-core.md) | 575 | 4 | ✅ |
+| [14-spring-boot.md](14-spring-boot.md) | 552 | 4 | ✅ |
+| [15-spring-cloud-mybatis.md](15-spring-cloud-mybatis.md) | 626 | 5 | ✅ |
+| [16-distributed-basics.md](16-distributed-basics.md) | 644 | 6 | ✅ |
+| [17-high-concurrency.md](17-high-concurrency.md) | 574 | 5 | ✅ |
+| [18-system-design-methodology.md](18-system-design-methodology.md) | 564 | 5 | ✅ |
+| [19-system-design-cases-1.md](19-system-design-cases-1.md) | 602 | 7 | ✅ |
+| [20-system-design-cases-2.md](20-system-design-cases-2.md) | 629 | 9 | ✅ |
+| [21-cloud-native-bigdata.md](21-cloud-native-bigdata.md) | 492 | 4 | ✅ |
+| [22-engineering-practice.md](22-engineering-practice.md) | 519 | 4 | ✅ |
+| [23-algorithms.md](23-algorithms.md) | 612 | 4 | ✅ |
+| [24-senior-architect-skills.md](24-senior-architect-skills.md) | 481 | 3 | ✅ |
+| [25-interview-question-bank.md](25-interview-question-bank.md) | 513 | 4 | ✅ |
+| [26-github-repos-books.md](26-github-repos-books.md) | 203 | 0 | ✅ |
+| [27-event-driven-cqrs.md](27-event-driven-cqrs.md) | 483 | 6 | ✅ |
+| [28-architecture-patterns.md](28-architecture-patterns.md) | 487 | 5 | ✅ |
+| [29-observability-sre.md](29-observability-sre.md) | 470 | 5 | ✅ |
+| [30-data-api-design.md](30-data-api-design.md) | 490 | 3 | ✅ |
+| [31-ai-system-architecture.md](31-ai-system-architecture.md) | 599 | 8 | ✅ |
+| [32-emerging-trends.md](32-emerging-trends.md) | 227 | 0 | ✅ |
 
-**合计**：33 章（含 00 前置知识章）+ 总览，共 **17,314+ 行**（约 17,300 行）；全库 **142 张 mermaid 流程图/时序图/状态机图**；**500+ 道面试题**（含详细解答与追问）。另有[「合并版-全部章节.md」](合并版-全部章节.md) 单文件版，方便连续阅读或转存。
+**合计**：33 章（含 00 前置知识章）+ 总览，共 **17,956 行**；全库 **146 张 mermaid 流程图/时序图/状态机图**；**500+ 道面试题**（含详细解答与追问）。另有[「合并版-全部章节.md」](合并版-全部章节.md) 单文件版，方便连续阅读或转存。

@@ -217,6 +217,7 @@ flowchart TD
 - **应用级服务发现**：2.x 的「接口级注册」在服务多时爆炸（接口数 × 实例数），3.x 改为「**应用级注册 + 接口映射**」（应用名 ↔ 接口列表），注册数据量降一个数量级，**适配 Nacos 等云原生注册中心**；
 - **Triple 协议**：基于 HTTP/2 + gRPC 兼容，支持**流式调用**（客户端流/服务端流/双向流）、跨语言（gRPC 生态互调），向云原生靠拢；
 - **Mesh 化**：支持 Service Mesh 数据面（Triple 协议天然适配），Proxyless 模式——Dubbo 3 是「从 RPC 框架向云原生服务框架演进」的答卷。
+- **版本现状（2026-09 核实）**：稳定线最新 **3.3.6**（2025-10），3.2 维护线到 3.2.20；官方 Roadmap 明确 **3.3 起 Dubbo3 进入长期稳定维护阶段**（只做稳定性不加新功能），「Dubbo4」仅为探索方向、**Maven Central 无任何 4.x 版本**——面试别把 4.0 当已发布事实。Triple 协议与 rest 的整合是 3.3 内部演进项。
 
 ### 5.3 与 Spring Cloud 对比选型
 
@@ -448,6 +449,7 @@ flowchart TD
 
 - `sendfile on`（内核态发文件，零拷贝）+ `tcp_nopush on`（sendfile 时攒包，配合 gzip 后一次发）+ `tcp_nodelay on`（小包即发，注意与 tcp_nopush 的配合语义：keepalive 连接上 tcp_nodelay 生效）；
 - **HTTP/2**：`listen 443 ssl; http2 on;`（**1.25.1 起 http2 是独立指令，listen 上的 http2 参数已弃用**）；HTTP/2 三大特性：**多路复用**（一连接并发多请求，解决队头阻塞）、**HPACK 头部压缩**、**服务端推送**（实践中少用，多数场景关闭）；
+- **HTTP/3（QUIC）与版本现状（2026-09 核实）**：v3 模块自 1.25.1 起随包内置，但**默认仍未启用**——需 `listen 443 quic reuseport;` + `ssl` 显式配置（"HTTP/3 默认开启"是错误说法）；当前 stable 1.30.4（2026-07）、mainline 1.31.5（2026-09，控制 API/predicate locations/ngx_http_json 模块）；master-worker/epoll/limit_req 等架构考点跨版本不变。
 - HTTP/2 注意点：**TLS 是前提**（主流实现 h2 走 TLS/ALPN）；多路复用下「慢请求仍会占连接资源」；`http2_max_concurrent_streams` 限制流数；升级后**连接数大幅下降**（原 N 连接 → 1 连接），内存占用下降但单连接吞吐要求更高。
 
 ### 本节高频面试题

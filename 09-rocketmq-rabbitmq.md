@@ -509,6 +509,7 @@ flowchart TD
 
 **Q23：RocketMQ 5.x 相比 4.x 有什么变化？迁移要注意什么？**
 解答：三个大变化（均自 5.0.0 引入）：(1) **Controller 模式**：基于 Raft 的自动故障切换成为一等公民（`broker/controller/ReplicasManager`，4.x 的 Dledger 演进版），broker 集群管理更接近 Kafka KRaft；(2) **gRPC 协议**与新的 proxy 模块（`ProxyStartup`），驱动 gRPC 客户端 API，4.x 的 remoting 协议继续兼容；(3) **Pop 消费**：轻量消费模式（`PopMessageProcessor` 服务端记录消费进度，客户端无状态，适合弹性伸缩场景）与**任意延迟的 Timer Message**（RIP-28，不再只有 18 级）。迁移注意：协议兼容性验证、消费组进度（consumerOffset）迁移、客户端版本升级灰度、5.x 的 controller 部署要单独规划（奇数节点）。
+**追问**：RocketMQ 现在最新到什么版本？有 6.0 吗？——**没有 6.0**（截至 2026-09 核实，最新 5.5.1，2026-08；5.5.0 亮点是 Lite Mode 轻量订阅、面向 AI 场景），社区主线是 5.x 精细化与多语言 SDK；部署模式上 **Local（proxyless，Proxy 与 Broker 同进程，remoting 客户端直连，性能与 4.x 相当）与 Proxy 独立部署（面向多语言/Serverless）并存**、按需选择。面试引用「6.0 已发布」是错误事实。
 面试官追问：Pop 消费和普通 Push 消费有什么区别？——答：Push 模式的消费进度在客户端（每个实例维护位点，扩容/缩容要 rebalance 交接）；Pop 模式把位点管理收到服务端（客户端无状态，拿一条记一条），弹性伸缩零交接成本，代价是服务端状态与额外一轮请求。**面试话术：Pop 是"把消费位点从客户端收编到服务端"，解决的是无状态化与弹性**。
 
 **Q24：事务消息回查次数用完了（15 次）还没结论，会发生什么？**

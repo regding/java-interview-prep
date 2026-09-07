@@ -509,7 +509,7 @@ flowchart TD
 ### 9.2 结构化并发（StructuredTaskScope）
 
 - 问题：CompletableFuture/线程池的并发任务是「游离」的——主线程无法统一管理子任务生命周期、取消与错误聚合；
-- 方案：`StructuredTaskScope`（JDK 19 孵化 JEP 428 → 21 首预览 JEP 453 → 22/23/24 二三四次预览 → **25 第五次预览 JEP 505，截至 Java 25 仍是预览、未转正**）——任务在代码块内创建、块结束必须全部完成（或取消），子任务异常聚合到父任务；类似「并发版的 try-with-resources」；Java 25 起通过**静态工厂方法**（`StructuredTaskScope.open(...)`）而非公开构造器创建；与其配套的 `ScopedValue` 已在 **Java 25 JEP 506 转正**为标准 API（替代 ThreadLocal 的线程封闭方案，无 ThreadLocal 的内存泄漏与可继承污染问题）。
+- 方案：`StructuredTaskScope`（JDK 19 孵化 JEP 428 → 21 首预览 JEP 453 → 22/23/24 二三四次预览 → 25 第五次 JEP 505 → 26 第六次 JEP 525 → **27 第七次预览 JEP 533，截至 JDK 27 仍未转正**）——任务在代码块内创建、块结束必须全部完成（或取消），子任务异常聚合到父任务；类似「并发版的 try-with-resources」；Java 25 起通过**静态工厂方法**（`StructuredTaskScope.open(...)`）而非公开构造器创建；与其配套的 `ScopedValue` 已在 **Java 25 JEP 506 转正**为标准 API（替代 ThreadLocal 的线程封闭方案，无 ThreadLocal 的内存泄漏与可继承污染问题）。
 - 价值：生命周期结构化 → 资源不泄漏（不会忘记关闭子任务）、错误传播确定（子任务失败 → 父任务快速失败）、取消统一（父取消 → 子全取消）。
 
 ### 9.3 本节高频面试题

@@ -121,6 +121,9 @@ jcmd $PID JFR.start duration=10m filename=/tmp/hot.jfr settings=profile
 | GC 细节 | All GC events（各阶段耗时构成） |
 | IO 慢 | Socket Read/Write, File Read/Write |
 | 方法采样 | ExecutionSample → 火焰图 |
+| 方法级精确计时 | `jdk.MethodTiming` / `jdk.MethodTrace`（**JDK 25 JEP 520 新增**：对指定方法做确定性计时/追踪，与采样互补） |
+
+> 版本注记（2026-09）：JDK 25 的 JEP 518（协作式采样，降低异步采样栈不完整问题）与 JEP 520（方法计时/追踪）让 JFR 的方法级观测从「采样近似」升级到「确定性精确」；JDK 27 JEP 536 再加进程内数据脱敏（记录里的命令行/环境变量/系统属性自动打码）——生产常驻 JFR 的合规顾虑更小。async-profiler 亦可输出 JFR（`trace` 事件）。
 
 ### 1.6 Arthas：在线诊断瑞士军刀
 

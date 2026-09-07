@@ -50,6 +50,7 @@
 | 6.x | mapping type 开始废弃（单索引单 type）；ILM 雏形（6.6） |
 | 7.x | type 移除；默认 1 主分片；voting configuration 重构选举；CCR GA；G1 默认 GC |
 | 8.x | `minimum_master_nodes` 彻底移除；内置安全（TLS/认证默认开启） |
+| 9.x | **Lucene 10**；**BBQ 向量量化 GA 并自 9.1 起成为 ≥384 维默认**（+ACORN 过滤向量检索）；捆绑 JDK 24（TLS_RSA 套件被移除）；ES\|QL 持续增强（LOOKUP JOIN 等）；**升级必须先到 8.18 桥接版再整群重启**（当前 9.4，最新 9.4.6） |
 
 ### 1.2 倒排索引原理
 

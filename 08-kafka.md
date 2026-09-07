@@ -53,7 +53,8 @@ Consumer Group（组内消费者瓜分分区；组间互不影响，各自独立
 - 0.8：依赖 ZooKeeper，消费位移存 ZK（后改存 Kafka 内部主题）；
 - 0.11：幂等生产者、事务 API、leader epoch（解决 HW 截断丢数据）；
 - 2.4：粘性分区（sticky partitioner）、增量式 rebalance（cooperative sticky）；
-- 2.8 起：KRaft（内置 Raft quorum 替代 ZooKeeper）逐步可用，3.3 起生产可用，**4.0 彻底移除 ZooKeeper**。
+- 2.8 起：KRaft（内置 Raft quorum 替代 ZooKeeper）逐步可用，3.3 起生产可用，**4.0 彻底移除 ZooKeeper**（2025-03-18 GA，KIP-833）。
+- **4.x 演进（2026-09 核实，最新 4.3.1）**：4.0 还带来 **KIP-848 下一代消费组 Rebalance 协议 GA**（broker 端默认启用，client 需 `group.protocol=consumer` 显式开启，升级定版后集群不可回退旧协议）与 **Java 基线提升（client/Streams 需 Java 11，broker/Connect/tools 需 Java 17）**；4.1（2025-09）Queues for Kafka（KIP-932，队列语义）进入 preview；4.2（2026-02）**Share Groups 生产可用**（RENEW ack 类型、自适应批量——Kafka 正式具备队列语义）并支持 Java 25；4.3（2026-05）分层存储增强与 broker cordon 缩容编排（KIP-1066）。遗留 3.x 仍有维护线（3.9.2），面向未完成迁移的用户。
 
 ### 1.3 一条消息的一生（全链路时序）
 
@@ -551,6 +552,7 @@ flowchart TD
 | 监控 | UnderReplicatedPartitions/OfflinePartitions/ActiveControllerCount；lag 三件套 |
 | 选型 | Kafka 吞吐生态；RocketMQ 事务延迟；RabbitMQ 路由灵活低延迟 |
 | KRaft | 自研 Raft 取代 ZK；4.0 移除 ZK；controller 奇数个 |
+| 4.x 要点 | KIP-848 新 Rebalance 协议 GA（不可回退）；4.2 Share Groups 队列语义；client 最低 Java 11/broker 17 |
 | 消息重放 | 位移重置即可回溯（RocketMQ/RabbitMQ 不具备）；临时组+幂等+对账三保险 |
 | 精确一次 | 幂等+事务+read_committed+位移与结果原子；端到端工程，非开关 |
 | 故障三板斧 | 磁盘满→清 retention 止血；慢副本→查 IO/网络；倾斜→reassign 均衡 |

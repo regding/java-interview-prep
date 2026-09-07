@@ -68,6 +68,8 @@
 
 ```
 | Mark Word (8B) | Klass Pointer (4B 压缩 / 8B 不压缩) | [数组长度 4B] | 实例字段 | 对齐填充 (8B 对齐) |
+
+> 版本注记：紧凑对象头（Compact Object Headers，Lilliput）24 实验（JEP 450）→ 25 转正（JEP 519）→ **27 起默认开启（JEP 534）**，Klass Pointer 压缩为 4B 且 `UseCompressedClassPointers` 标志已废除（恒压缩）——海量小对象场景内存收益显著，面试谈内存布局时值得点出这一变化。
 ```
 
 - **Mark Word**：存锁状态（偏向/轻量/重量锁指针）、hashCode、GC 分代年龄——这就是 synchronized 锁升级和 hashCode 的实现载体；

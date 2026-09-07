@@ -400,11 +400,11 @@ String result = agent.analyze("上个月的用户增长趋势如何？");
 ```
 
 - **核心概念**：`AiServices` 是入口，`@Tool` 注解声明工具，`ChatMemory` 管理对话上下文，`ChatLanguageModel` 抽象模型调用；
-- **与 Spring Boot 集成**：`langchain4j-spring-boot-starter` 自动装配，配置 `langchain4j.open-ai.chat-model.api-key` 即可。
+- **与 Spring Boot 集成**：`langchain4j-spring-boot-starter` 自动装配，配置 `langchain4j.open-ai.chat-model.api-key` 即可。（版本现状 2026-09：LangChain4j 1.0 GA 2025-05，当前 1.20/1.19.x 双补丁线，3 周一发；1.20 起新增响应式 AI Services——`CompletableFuture`/`Flow.Publisher` 返回值；注意 1.19.1 为官方标注「勿用」的事故版）
 
 ### 4.2 Spring AI 概览
 
-Spring AI 是 Spring 官方的 AI 抽象层，目标是**统一不同模型提供商的调用接口**。
+**版本现状（2026-09 核实）**：Spring AI 1.0 GA（2025-05-20）→ 1.1 GA（2025-11-12，MCP 注解编程模型 `@McpTool`/`@McpResource`、prompt caching、thinking 模型支持）→ **2.0 GA（2026-06-12，当前 2.0.1）**，基线 Spring Boot 4.1 + Framework 7 + MCP Java SDK 2.0；**版本对应：Spring AI 1.x ↔ Boot 3.5，2.x ↔ Boot 4**。Spring AI 是 Spring 官方的 AI 抽象层，目标是**统一不同模型提供商的调用接口**；下列代码为 ChatClient/Advisor 通用写法（1.0 起延续到 2.0）。
 
 ```java
 // Spring AI RAG 配置示例

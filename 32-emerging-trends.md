@@ -10,8 +10,8 @@
 1. **虚拟线程不是银弹**：JDK 24（JEP 491）修复了 `synchronized` 导致的 pinning，但 **IO 密集型**才收益显著，**CPU 密集型 / 大量 native 栈帧 / `synchronized` 内长时间阻塞**仍会 pin；迁移套路是"先把线程池换成 `Executors.newVirtualThreadPerTaskExecutor()`，再用 JFR 看 `jdk.VirtualThreadPinned` 事件收尾"，而不是直接全量替换；
 2. **AI 编码助手是"结对程序员"不是"代写"**：资深用法是让它做样板生成、测试补全、代码审查、重构建议，关键决策与架构仍由人把控；面试要能讲清"我怎么 review AI 生成的代码、怎么防止它引入隐性 bug"；
 3. **可观测性正在从"埋点 + 日志"走向"标准协议 + 内核态 + 持续剖析"**：OpenTelemetry 已成事实标准（trace/metric/log 统一）；eBPF 让无侵入的内核级观测成为可能；持续剖析（Continuous Profiling）把"上线后才发现慢"变成"实时火焰图"；
-4. **Java + AI 的工程范式是"门面 + 工具调用 + RAG"**，MCP（Model Context Protocol）把"模型连工具"标准化（2024-11 初版、2025-06 修订），让 Agent 复用同一套工具协议，避免每个模型各写一套适配器；
-5. **Java 25（2025-09 LTS）面试要点**：ScopedValue 转正（JEP 506）、Compact Object Headers 转正（JEP 519，降内存开销）、Generational Shenandoah 转正（JEP 521）、结构化并发仍**第五次预览**（JEP 505，未转正）——能讲清"哪个转正、哪个还在预览"才是版本体感。
+4. **Java + AI 的工程范式是"门面 + 工具调用 + RAG"**，MCP（Model Context Protocol）把"模型连工具"标准化（2024-11 初版、2025-06 修订），让 Agent 复用同一套工具协议，避免每个模型各写一套适配器；**Spring AI 已到 2.0.x（2026-06 GA，Boot 4 世代；1.1.x 对应 Boot 3.5）**，MCP Java SDK 2.0（2026-06 GA，Streamable HTTP 优先、SSE 弃用）；
+5. **Java 25（2025-09 LTS）面试要点**：ScopedValue 转正（JEP 506）、Compact Object Headers 转正（JEP 519，降内存开销）、Generational Shenandoah 转正（JEP 521）、**Compact Source Files 转正（JEP 512）**、结构化并发仍**第五次预览**（JEP 505，未转正）——能讲清"哪个转正、哪个还在预览"才是版本体感；**JDK 26（2026-03）/27（2026-09）要点**：26 = HttpClient HTTP/3（JEP 517）+ AOT 对象缓存任意 GC（JEP 516）+ Applet 移除（JEP 504）；27 = **G1 全环境默认 GC（JEP 523）**+ **紧凑对象头默认开启（JEP 534）**+ TLS 后量子混合密钥交换（JEP 527）+ JVMCI/Graal 编译器接口整体移除；预览线（结构化并发第 6/7 次预览）至今全部未转正；下一个 LTS 是 29（2027-09），Valhalla 值类型 JEP 401 已排入 28 预览。
 
 ---
 
@@ -21,7 +21,7 @@
 - [2. AI 编码助手与工程工作流](#2-ai-编码助手与工程工作流)
 - [3. 可观测性新趋势：OTel / eBPF / 持续剖析](#3-可观测性新趋势otel--ebpf--持续剖析)
 - [4. Java + AI 集成与 MCP 协议](#4-java--ai-集成与-mcp-协议)
-- [5. Java 25 LTS 面试要点](#5-java-25-lts-面试要点)
+- [5. Java 25 LTS 面试要点（+ 26/27 增量）](#5-java-25-lts-面试要点-2627-增量)
 - [6. 初学者怎么用本章（新手视角的热点导航）](#6-初学者怎么用本章新手视角的热点导航)
 - [考点速查表](#考点速查表)
 
@@ -121,14 +121,14 @@
 
 ### 4.1 工程范式：门面 + 工具调用 + RAG
 
-- **门面封装**：Spring AI / LangChain4j 都已 GA（Spring AI 2025-05 1.0 GA、2026-06 到 2.0；LangChain4j 2025-05 1.0 GA、仍 1.x 维护线），但 API 仍在演进——**生产应在门面层做薄封装**，屏蔽框架升级时的接口变动；
+- **门面封装**：Spring AI / LangChain4j 都已 GA（Spring AI 2025-05 1.0 GA → 2025-11 1.1 GA（MCP 注解模型/@McpTool、prompt caching、thinking 模式）→ **2026-06 2.0 GA（2.0.1，基线 Boot 4.1 + MCP SDK 2.0，对应关系 1.x↔Boot 3.5 / 2.x↔Boot 4）**；LangChain4j 2025-05 1.0 GA、当前 1.20（2026-09，新增响应式 AI Services）），但 API 仍在演进——**生产应在门面层做薄封装**，屏蔽框架升级时的接口变动；
 - **工具调用（Function Calling）**：把企业系统（订单、库存、CRM）暴露成工具，Agent 自主决定调用；Java 侧用 `@Tool` 注解声明，框架负责序列化与调度；
 - **RAG**：检索增强生成，把内部知识库向量化，问答时先检索再生成（详见 31 章）；Java 的 VectorStore 抽象（PGVector / Redis / Milvus）已成熟。
 
 ### 4.2 MCP（Model Context Protocol）
 
 - **是什么**：Anthropic 提出的开放协议，**标准化"模型如何连接外部工具与数据源"**——类似"AI 世界的 USB-C"，让任何模型、任何工具都能即插即用，不必为每个模型各写一套适配器；
-- **版本**：**2024-11-05 初版规范发布，2025-06-18 重大修订**（引入更清晰的传输层、流式、Auth 规范）；
+- **版本**：**2024-11-05 初版规范发布，2025-06-18 重大修订**（引入更清晰的传输层、流式、Auth 规范）；**MCP Java SDK 已到 2.0（2026-06-11 GA）**——对齐 2025-11-25 规范，**Streamable HTTP 成为优先传输、SSE 传输弃用**，1.x/0.x 转维护线；
 - **为什么重要**：在没有 MCP 前，每接一个工具要写一次模型专属 glue code；MCP 让"工具提供方"和"模型使用方"解耦——工具按 MCP 暴露，模型按 MCP 调用，复用同一协议；
 - **Java 生态**：Spring AI / LangChain4j 均已支持 MCP client/server，可把现有 Spring Bean 直接暴露成 MCP 工具；
 - **面试落点**：能讲清"MCP 解决的是 AI 工具集成的标准化问题，类比 LSP 之于编辑器——让工具生态可组合"。
@@ -142,7 +142,7 @@
 
 ---
 
-## 5. Java 25 LTS 面试要点
+## 5. Java 25 LTS 面试要点（+ 26/27 增量）
 
 ### 5.1 哪些转正、哪些还在预览（版本体感的核心）
 
@@ -153,15 +153,25 @@
 | **Generational Shenandoah** | JEP 521 | ✅ **转正**（24 实验 → 25 正式，低停顿 GC 更稳） |
 | **Module Import Declarations** | JEP 511 | ✅ 转正（单条 `import module` 引入整个模块 API） |
 | **Flexible Constructor Bodies** | JEP 513 | ✅ 转正 |
+| **Compact Source Files & Instance Main** | JEP 512 | ✅ **转正**（445→463→477→495 四次预览后 25 定稿；此前多份资料误记为 25 预览） |
 | **Key Derivation Function API** | JEP 510 | ✅ 转正 |
 | **Structured Concurrency** | JEP 505 | ⚠️ **第五次预览，仍未转正** |
 | **Primitive Types in Patterns** | JEP 507 | ⚠️ 第三次预览（Valhalla 方向） |
 | **Vector API** | JEP 508 | ⚠️ 第十次孵化（仍孵化） |
 | **Stable Values** | JEP 502 | 🔶 预览（替代部分延迟初始化场景） |
 
-### 5.2 面试怎么答 Java 25
+**25→26→27 增量（2026-09 核实）**：
 
-- **能讲清"转正 vs 预览"的差异**：ScopedValue 已可生产使用（替代 ThreadLocal 的首选），结构化并发**仍预览、不建议生产强依赖**（API 还可能在第六次预览再改）；
+| 版本 | GA | 转正/正式 | 预览与孵化 | 关键移除 |
+|---|---|---|---|---|
+| 26 | 2026-03-17 | HTTP/3 for HttpClient（517）、AOT 对象缓存任意 GC（516）、深反射改 final 告警（500）、G1 减同步提吞吐（522）、**Applet API 移除（504）** | 结构化并发第 6 次（525）、Lazy Constants 第 2 次（526，**Stable Values 改名 StableValue→LazyConstant**）、Primitive Types 第 4 次（530）、PEM 第 2 次（524）、Vector 第 11 孵化（529） | **Thread.stop() 删除**、jdk.jsobject 模块、MaxRAM/AggressiveHeap 等 GC 标志废弃 |
+| 27 | 2026-09-15 | **G1 全环境默认 GC（523）**、**紧凑对象头默认开启（534，对象头 96→64bit）**、TLS 1.3 后量子混合密钥交换（527）、JFR 进程内数据脱敏（536） | 结构化并发第 7 次（533）、Lazy Constants 第 3 次（531）、Primitive Types 第 5 次（532）、PEM 第 3 次（538）、Vector 第 12 孵化（537） | **JVMCI/Graal 编译器接口整体移除**（`-XX:+UseGraalJIT` 等标志删除）、`-noverify`/`-Xverify:none` 移除、`UseCompressedClassPointers` obsolete |
+
+面试要点：**26/27 都没有把任何预览特性转正**；**下一个 LTS 是 29（2027-09）**；Valhalla 值类型 **JEP 401 Value Objects 已 Targeted 到 JDK 28**——"25/26/27 无值类，28 才有首个预览"。
+
+### 5.2 面试怎么答 Java 25（与 26/27）
+
+- **能讲清"转正 vs 预览"的差异**：ScopedValue 已可生产使用（替代 ThreadLocal 的首选），结构化并发**仍预览、不建议生产强依赖**（26/27 又连着两次预览续期，API 还可能再改）；
 - **Compact Object Headers 的价值**：对象头从 128/96 位降到更小，海量小对象场景下**堆内存占用显著下降、GC 压力减轻**——这是"看似底层、实则影响吞吐"的点；
 - **Generational Shenandoah 转正**：低停顿 GC 走向成熟，对延迟敏感服务是利好；
 - **趋势判断**：Java 在"降低内存开销（Lilliput/Compact Headers）"和"并发模型现代化（虚拟线程/结构化并发/ScopedValue）"两条线上持续发力，面试能点出这两条主线。
@@ -207,9 +217,9 @@
 | AI 编码助手 | 杠杆而非代写；review 标准不降；关键路径要求测试 | 盲信 hallucinated API；安全/并发代码不复审 |
 | 可观测性 | OTel 统一 trace/metric/log；eBPF 补内核盲区；持续剖析常驻采样 | 只盯日志/CPU 曲线，不会用 trace+profiler 联动 |
 | MCP | 2024-11 初版 / 2025-06 修订；标准化"模型连工具" | 与 Function Calling 混淆（MCP 是协议层，FC 是模型能力） |
-| Java 25 LTS | ScopedValue/Compact Headers/Gen Shenandoah 转正；结构化并发仍第五次预览 | 误以为结构化并发已转正可生产强依赖 |
+| Java 25~27 | 25：ScopedValue/Compact Headers/Gen Shenandoah/JEP 512 转正；26：HTTP/3+Applet 移除；27：G1 全默认+紧凑对象头默认；结构化并发第 7 次预览仍未转正 | 误以为结构化并发已转正可生产强依赖；误以为 512 是预览 |
 
-> 本章为新增热点章节（2026-08 补充），内容随生态演进需定期复查。版本事实以 OpenJDK JEP 页面与各项目官方发布说明为准。
+> 本章为新增热点章节（2026-08 补充、2026-09 版本事实全量复查：JDK 26/27、Spring Boot 4.1、Spring AI 2.0、MCP SDK 2.0 等）。内容随生态演进需定期复查。版本事实以 OpenJDK JEP 页面与各项目官方发布说明为准。
 
 ---
 
