@@ -61,7 +61,7 @@ for f in check_files:
 
 # 7) 新增版本事实抽查（更新是否真的落盘）
 must_have = [
-    ("01-java-core.md", "JDK 27（2026-09-15"),
+    ("01-java-core.md", "JDK 27（预定 2026-09-15"),
     ("01-java-core.md", "JEP 523"),
     ("01-java-core.md", "JEP 534"),
     ("02-jvm.md", "JEP 534"),

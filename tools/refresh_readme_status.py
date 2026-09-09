@@ -15,21 +15,21 @@ readme = open(readme_path, encoding="utf-8").read()
 
 
 def fix_table(m):
-    fname = m.group(1)
+    fname, suffix = m.group(1), m.group(2).rstrip()
     if fname in stats:
         lines, mmd = stats[fname]
-        return f"| [{fname}]({fname}) | {lines} | {mmd} | ✅ |"
+        return f"| [{fname}]({fname}) | {lines} | {mmd} | ✅{suffix} |"
     return m.group(0)
 
 
 new_readme, nsub = re.subn(
-    r"\| \[(\d{2}-.+?\.md)\]\(\1\) \| \d+ \| \d+ \| ✅ \|", fix_table, readme
+    r"\| \[(\d{2}-.+?\.md)\]\(\1\) \| \d+ \| \d+ \| ✅([^|]*)\|", fix_table, readme
 )
 
 total_lines = sum(l for l, _ in stats.values())
 total_mmd = sum(m for _, m in stats.values())
 m2 = re.search(
-    r"\*\*合计\*\*：33 章（含 00 前置知识章）\+ 总览，共 \*\*[\d,]+\+? 行\*\*（约 [\d,]+ 行）；全库 \*\*[\d,]+ 张 mermaid[^；]*；",
+    r"\*\*合计\*\*：33 章（含 00 前置知识章）\+ 总览，共 \*\*[\d,]+\+? 行\*\*(（约 [\d,]+ 行）)?；全库 \*\*[\d,]+ 张 mermaid[^；]*；",
     new_readme,
 )
 if m2:
@@ -38,7 +38,7 @@ if m2:
         f"**合计**：33 章（含 00 前置知识章）+ 总览，共 **{total_lines:,} 行**；全库 **{total_mmd} 张 mermaid 流程图/时序图/状态机图**；",
     )
 
-new_readme = new_readme.replace("## 五、生产状态（2026-08-25）", "## 五、生产状态（2026-09-07）")
+new_readme, ndate = re.subn(r"## 五、生产状态（\d{4}-\d{2}-\d{2}）", "## 五、生产状态（2026-09-09）", new_readme)
 
 open(readme_path, "w", encoding="utf-8").write(new_readme)
 print(f"README 表格替换 {nsub} 行; 合计 {total_lines} 行 / {total_mmd} 图")

@@ -165,7 +165,7 @@
 | 版本 | GA | 转正/正式 | 预览与孵化 | 关键移除 |
 |---|---|---|---|---|
 | 26 | 2026-03-17 | HTTP/3 for HttpClient（517）、AOT 对象缓存任意 GC（516）、深反射改 final 告警（500）、G1 减同步提吞吐（522）、**Applet API 移除（504）** | 结构化并发第 6 次（525）、Lazy Constants 第 2 次（526，**Stable Values 改名 StableValue→LazyConstant**）、Primitive Types 第 4 次（530）、PEM 第 2 次（524）、Vector 第 11 孵化（529） | **Thread.stop() 删除**、jdk.jsobject 模块、MaxRAM/AggressiveHeap 等 GC 标志废弃 |
-| 27 | 2026-09-15 | **G1 全环境默认 GC（523）**、**紧凑对象头默认开启（534，对象头 96→64bit）**、TLS 1.3 后量子混合密钥交换（527）、JFR 进程内数据脱敏（536） | 结构化并发第 7 次（533）、Lazy Constants 第 3 次（531）、Primitive Types 第 5 次（532）、PEM 第 3 次（538）、Vector 第 12 孵化（537） | **JVMCI/Graal 编译器接口整体移除**（`-XX:+UseGraalJIT` 等标志删除）、`-noverify`/`-Xverify:none` 移除、`UseCompressedClassPointers` obsolete |
+| 27 | 预定 2026-09-15 | **G1 全环境默认 GC（523）**、**紧凑对象头默认开启（534，对象头 96→64bit）**、TLS 1.3 后量子混合密钥交换（527）、JFR 进程内数据脱敏（536） | 结构化并发第 7 次（533）、Lazy Constants 第 3 次（531）、Primitive Types 第 5 次（532）、PEM 第 3 次（538）、Vector 第 12 孵化（537） | **JVMCI/Graal 编译器接口整体移除**（`-XX:+UseGraalJIT` 等标志删除）、`-noverify`/`-Xverify:none` 移除、`UseCompressedClassPointers` obsolete |
 
 面试要点：**26/27 都没有把任何预览特性转正**；**下一个 LTS 是 29（2027-09）**；Valhalla 值类型 **JEP 401 Value Objects 已 Targeted 到 JDK 28**——"25/26/27 无值类，28 才有首个预览"。
 
