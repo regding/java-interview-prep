@@ -2,7 +2,7 @@
 [⬅️ 上一章](10-zookeeper.md) · [📖 返回目录](README.md) · [➡️ 下一章](12-dubbo-nginx.md)
 # 11 · Netty 原理与源码（资深向）
 
-> 适用对象：10+ 年经验的资深工程师 / 架构师候选人。Netty 面试的深度分水岭：能背「NIO + Reactor 模型」八个字（及格），还是能把「epoll 水平/边缘触发、EventLoop 无锁串行化、ByteBuf 引用计数与池化、LengthFieldBasedFrameDecoder 半包处理、水位背压」串成一条「一个 10 万连接的网关为什么能扛住」的推理链（优秀）。本章按这个标准写：IO 模型是地基、线程模型是骨架、ByteBuf 与拆包器是血肉、调优与 RPC 是落点——任何一个环节答不透，资深人设都立不住。**版本注记（2026-09 核实）**：**Netty 4.2 已 GA**（4.2.0.Final 2025-04-03，当前 4.2.17.Final）：默认分配器改为 **AdaptiveByteBufAllocator**（自称对多数负载更省内存、为虚拟线程设计，可切回 pooled）、新增 **MultiThreadIoEventLoopGroup**（EventLoopGroup 与传输解耦，IoHandler 注入）、**io_uring 传输 GA**（需 Java 9+）、endpoint/hostname 校验默认开启；4.1.x 仅收 bugfix（4.1.137.Final），官方建议尽早迁移；**5.x 从未复活**。
+> 适用对象：10+ 年经验的资深工程师 / 架构师候选人。Netty 面试的深度分水岭：能背「NIO + Reactor 模型」八个字（及格），还是能把「epoll 水平/边缘触发、EventLoop 无锁串行化、ByteBuf 引用计数与池化、LengthFieldBasedFrameDecoder 半包处理、水位背压」串成一条「一个 10 万连接的网关为什么能扛住」的推理链（优秀）。本章按这个标准写：IO 模型是地基、线程模型是骨架、ByteBuf 与拆包器是血肉、调优与 RPC 是落点——任何一个环节答不透，资深人设都立不住。**版本注记（2026-09 核实）**：**Netty 4.2 已 GA**（4.2.0.Final 2025-04-03，当前 4.2.19.Final）：默认分配器改为 **AdaptiveByteBufAllocator**（自称对多数负载更省内存、为虚拟线程设计，可切回 pooled）、新增 **MultiThreadIoEventLoopGroup**（EventLoopGroup 与传输解耦，IoHandler 注入）、**io_uring 传输 GA**（需 Java 9+）、endpoint/hostname 校验默认开启；4.1.x 仅收 bugfix（4.1.139.Final），官方建议尽早迁移；**5.x 从未复活**。
 > 🧭 初学者前置：01 章 §5 IO/NIO + 03 章线程模型；00 章 §5 实验 2 有助理解事件循环。
 
 **📌 本章速览：核心要点**

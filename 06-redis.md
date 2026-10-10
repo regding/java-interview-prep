@@ -2,7 +2,7 @@
 [⬅️ 上一章](05-mysql.md) · [📖 返回目录](README.md) · [➡️ 下一章](07-elasticsearch.md)
 # Redis 核心原理与高可用（资深向）
 
-> 面向 10+ 年经验的资深工程师/架构师候选人。默认语境 Redis 7.x（版本差异处注明 6.x/7.x）；**Redis 8.0（2025-05 GA）已收编 JSON/向量/概率结构等原模块，多模内存数据库趋势值得在选型时提及**。**8.x 演进速记（2026-09 核实，最新 8.10.1）**：8.2 kvobj 结构（短串内存 -25~37%）→ 8.4 FT.HYBRID 全文+向量混合检索、查询引擎多线程 I/O、SET 原子 CAS（IFEQ/IFNE）、Cluster 原子槽迁移 → 8.8 原生 Array 结构 → 8.10 Compact hashes（hash field 名内联降内存）；8.0 起 Vector Sets 内置（beta 引入，antirez 设计，HNSW，持续生产化中）；许可证自 8.0 起三选一 **AGPLv3/RSALv2/SSPLv1**（AGPL 使 Redis 重回 OSI 开源，自用无义务，原样对外提供托管服务才触发）。重点：数据结构设计动机、单线程模型演进、持久化与 fork、分布式锁争议、缓存一致性工程方案。
+> 面向 10+ 年经验的资深工程师/架构师候选人。默认语境 Redis 7.x（版本差异处注明 6.x/7.x）；**Redis 8.0（2025-05 GA）已收编 JSON/向量/概率结构等原模块，多模内存数据库趋势值得在选型时提及**。**8.x 演进速记（2026-09 核实，最新 8.10.2）**：8.2 kvobj 结构（短串内存 -25~37%）→ 8.4 FT.HYBRID 全文+向量混合检索、查询引擎多线程 I/O、SET 原子 CAS（IFEQ/IFNE）、Cluster 原子槽迁移 → 8.8 原生 Array 结构 → 8.10 Compact hashes（hash field 名内联降内存）；8.0 起 Vector Sets 内置（beta 引入，antirez 设计，HNSW，持续生产化中）；许可证自 8.0 起三选一 **AGPLv3/RSALv2/SSPLv1**（AGPL 使 Redis 重回 OSI 开源，自用无义务，原样对外提供托管服务才触发）。重点：数据结构设计动机、单线程模型演进、持久化与 fork、分布式锁争议、缓存一致性工程方案。
 > 🧭 初学者前置：00 章 §2.9（缓存为什么快）；用过 redis-cli 更佳。
 
 

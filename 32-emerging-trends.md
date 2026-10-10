@@ -121,7 +121,7 @@
 
 ### 4.1 工程范式：门面 + 工具调用 + RAG
 
-- **门面封装**：Spring AI / LangChain4j 都已 GA（Spring AI 2025-05 1.0 GA → 2025-11 1.1 GA（MCP 注解模型/@McpTool、prompt caching、thinking 模式）→ **2026-06 2.0 GA（2.0.1，基线 Boot 4.1 + MCP SDK 2.0，对应关系 1.x↔Boot 3.5 / 2.x↔Boot 4）**；LangChain4j 2025-05 1.0 GA、当前 1.20（2026-09，新增响应式 AI Services）），但 API 仍在演进——**生产应在门面层做薄封装**，屏蔽框架升级时的接口变动；
+- **门面封装**：Spring AI / LangChain4j 都已 GA（Spring AI 1.0 GA（2025-05）→ 1.1 GA（2025-11，MCP 注解模型/@McpTool、prompt caching、thinking 模式）→ **2.0 GA（2026-06，当前 2.0.1，基线 Boot 4.1 + Framework 7.0.9 + MCP SDK 2.0，对应关系 1.x↔Boot 3.5 / 2.x↔Boot 4）**；LangChain4j 2025-05 1.0 GA、当前 1.20（2026-09，新增响应式 AI Services）），但 API 仍在演进——**生产应在门面层做薄封装**，屏蔽框架升级时的接口变动；
 - **工具调用（Function Calling）**：把企业系统（订单、库存、CRM）暴露成工具，Agent 自主决定调用；Java 侧用 `@Tool` 注解声明，框架负责序列化与调度；
 - **RAG**：检索增强生成，把内部知识库向量化，问答时先检索再生成（详见 31 章）；Java 的 VectorStore 抽象（PGVector / Redis / Milvus）已成熟。
 

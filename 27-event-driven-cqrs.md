@@ -140,7 +140,7 @@ flowchart TD
 | Kafka | 高吞吐、天然 append-only、保留策略灵活 | 不支持按聚合 ID 随机读、无原生快照 | 事件中转/分发层 |
 | MongoDB | 灵活 schema、分片支持 | 无原生事件语义 | 快速原型 |
 
-**Java 生态**：Axon Framework v5.3.1 是最成熟的事件溯源框架（AF4 已 EOL），AF5 引入 Async-Native API 和 Dynamic Consistency Boundary，提供 Aggregate、Event Store、Projection、Saga 全套抽象。Spring Boot 3.x/4.x 原生支持 Axon。
+**Java 生态**：Axon Framework v5.3.3 是最成熟的事件溯源框架（AF4 已 EOL），AF5 引入 Async-Native API 和 Dynamic Consistency Boundary，提供 Aggregate、Event Store、Projection、Saga 全套抽象。Spring Boot 3.x/4.x 原生支持 Axon。
 
 ### 2.3 事件 Schema 演进
 
