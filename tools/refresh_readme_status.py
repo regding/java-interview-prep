@@ -38,7 +38,7 @@ if m2:
         f"**合计**：33 章（含 00 前置知识章）+ 总览，共 **{total_lines:,} 行**；全库 **{total_mmd} 张 mermaid 流程图/时序图/状态机图**；",
     )
 
-new_readme, ndate = re.subn(r"## 五、生产状态（\d{4}-\d{2}-\d{2}）", "## 五、生产状态（2026-09-09）", new_readme)
+new_readme, ndate = re.subn(r"## 五、生产状态（\d{4}-\d{2}-\d{2}）", "## 五、生产状态（2026-11-27）", new_readme)
 
 open(readme_path, "w", encoding="utf-8").write(new_readme)
 print(f"README 表格替换 {nsub} 行; 合计 {total_lines} 行 / {total_mmd} 图")

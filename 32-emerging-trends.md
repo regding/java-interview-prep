@@ -10,8 +10,8 @@
 1. **虚拟线程不是银弹**：JDK 24（JEP 491）修复了 `synchronized` 导致的 pinning，但 **IO 密集型**才收益显著，**CPU 密集型 / 大量 native 栈帧 / `synchronized` 内长时间阻塞**仍会 pin；迁移套路是"先把线程池换成 `Executors.newVirtualThreadPerTaskExecutor()`，再用 JFR 看 `jdk.VirtualThreadPinned` 事件收尾"，而不是直接全量替换；
 2. **AI 编码助手是"结对程序员"不是"代写"**：资深用法是让它做样板生成、测试补全、代码审查、重构建议，关键决策与架构仍由人把控；面试要能讲清"我怎么 review AI 生成的代码、怎么防止它引入隐性 bug"；
 3. **可观测性正在从"埋点 + 日志"走向"标准协议 + 内核态 + 持续剖析"**：OpenTelemetry 已成事实标准（trace/metric/log 统一）；eBPF 让无侵入的内核级观测成为可能；持续剖析（Continuous Profiling）把"上线后才发现慢"变成"实时火焰图"；
-4. **Java + AI 的工程范式是"门面 + 工具调用 + RAG"**，MCP（Model Context Protocol）把"模型连工具"标准化（2024-11 初版、2025-06 修订），让 Agent 复用同一套工具协议，避免每个模型各写一套适配器；**Spring AI 已到 2.0.x（2026-06 GA，Boot 4 世代；1.1.x 对应 Boot 3.5）**，MCP Java SDK 2.0（2026-06 GA，Streamable HTTP 优先、SSE 弃用）；
-5. **Java 25（2025-09 LTS）面试要点**：ScopedValue 转正（JEP 506）、Compact Object Headers 转正（JEP 519，降内存开销）、Generational Shenandoah 转正（JEP 521）、**Compact Source Files 转正（JEP 512）**、结构化并发仍**第五次预览**（JEP 505，未转正）——能讲清"哪个转正、哪个还在预览"才是版本体感；**JDK 26（2026-03）/27（2026-09 GA）要点**：26 = HttpClient HTTP/3（JEP 517）+ AOT 对象缓存任意 GC（JEP 516）+ Applet 移除（JEP 504）；27 = **G1 全环境默认 GC（JEP 523）**+ **紧凑对象头默认开启（JEP 534）**+ TLS 后量子混合密钥交换（JEP 527）+ JVMCI 整体移除（JDK-8382582）+ `-noverify`/`-Xverify:none` 移除（JDK-8373481）；结构化并发 JEP 543 拟在 **JDK 28 转正**；Valhalla 值类型 **JEP 401 已合入 mainline（2026-07-31），排入 JDK 28 预览**；下一个 LTS 是 29（2027-09）。
+4. **Java + AI 的工程范式是"门面 + 工具调用 + RAG"**，MCP（Model Context Protocol）把"模型连工具"标准化（2024-11 初版、2025-06 修订），让 Agent 复用同一套工具协议，避免每个模型各写一套适配器；**Spring AI 已到 2.1.0（2026-11 GA，Boot 4 世代；1.1.x 对应 Boot 3.5）**，MCP Java SDK 当前 2.2.0（2026-06 GA 2.0，Streamable HTTP 优先、SSE 弃用；**2.2 新增 2026-07-28 规范的 stateless modern 协议**：重做 Streamable HTTP、彻底去会话，位于 `io.modelcontextprotocol.modern`）；
+5. **Java 25（2025-09 LTS）面试要点**：ScopedValue 转正（JEP 506）、Compact Object Headers 转正（JEP 519，降内存开销）、Generational Shenandoah 转正（JEP 521）、**Compact Source Files 转正（JEP 512）**、结构化并发仍**第五次预览**（JEP 505，未转正）——能讲清"哪个转正、哪个还在预览"才是版本体感；**JDK 26（2026-03）/27（2026-09 GA）要点**：26 = HttpClient HTTP/3（JEP 517）+ AOT 对象缓存任意 GC（JEP 516）+ Applet 移除（JEP 504）；27 = **G1 全环境默认 GC（JEP 523）**+ **紧凑对象头默认开启（JEP 534）**+ TLS 后量子混合密钥交换（JEP 527）+ JVMCI 整体移除（JDK-8382582）+ `-noverify`/`-Xverify:none` 移除（JDK-8373481）；结构化并发 JEP 543 已列入 **JDK 28 清单转正**；Valhalla 值类型 **JEP 401 已合入 mainline（2026-07-31），列入 JDK 28 预览**；下一个 LTS 是 29（2027-09）。
 
 ---
 
@@ -121,7 +121,7 @@
 
 ### 4.1 工程范式：门面 + 工具调用 + RAG
 
-- **门面封装**：Spring AI / LangChain4j 都已 GA（Spring AI 1.0 GA（2025-05）→ 1.1 GA（2025-11，MCP 注解模型/@McpTool、prompt caching、thinking 模式）→ **2.0 GA（2026-06，当前 2.0.1，基线 Boot 4.1 + Framework 7.0.9 + MCP SDK 2.0，对应关系 1.x↔Boot 3.5 / 2.x↔Boot 4）**；LangChain4j 2025-05 1.0 GA、当前 1.20（2026-09，新增响应式 AI Services）），但 API 仍在演进——**生产应在门面层做薄封装**，屏蔽框架升级时的接口变动；
+- **门面封装**：Spring AI / LangChain4j 都已 GA（Spring AI 1.0 GA（2025-05）→ 1.1 GA（2025-11，MCP 注解模型/@McpTool、prompt caching、thinking 模式）→ **2.0 GA（2026-06，2.0 基线 Boot 4.1 + Framework 7.0.9 + MCP SDK 2.0，对应关系 1.x↔Boot 3.5 / 2.x↔Boot 4）→ 2.1.0 GA（2026-11-20）**；LangChain4j 2025-05 1.0 GA、当前 1.24.1（2026-11）），但 API 仍在演进——**生产应在门面层做薄封装**，屏蔽框架升级时的接口变动；
 - **工具调用（Function Calling）**：把企业系统（订单、库存、CRM）暴露成工具，Agent 自主决定调用；Java 侧用 `@Tool` 注解声明，框架负责序列化与调度；
 - **RAG**：检索增强生成，把内部知识库向量化，问答时先检索再生成（详见 31 章）；Java 的 VectorStore 抽象（PGVector / Redis / Milvus）已成熟。
 
@@ -166,12 +166,13 @@
 |---|---|---|---|---|
 | 26 | 2026-03-17 | HTTP/3 for HttpClient（517）、AOT 对象缓存任意 GC（516）、深反射改 final 告警（500）、G1 减同步提吞吐（522）、**Applet API 移除（504）** | 结构化并发第 6 次（525）、Lazy Constants 第 2 次（526，**Stable Values 改名 StableValue→LazyConstant**）、Primitive Types 第 4 次（530）、PEM 第 2 次（524）、Vector 第 11 孵化（529） | **Thread.stop() 删除**、jdk.jsobject 模块、MaxRAM/AggressiveHeap 等 GC 标志废弃 |
 | 27 | 2026-09-15 GA | **G1 全环境默认 GC（523）**、**紧凑对象头默认开启（534，对象头 96→64bit）**、TLS 1.3 后量子混合密钥交换（527）、JFR 进程内数据脱敏（536） | 结构化并发第 7 次（533）、Lazy Constants 第 3 次（531）、Primitive Types 第 5 次（532）、PEM 第 3 次（538）、Vector 第 12 孵化（537） | **JVMCI 整体移除**（JDK-8382582）、**`-noverify`/`-Xverify:none` 移除**（JDK-8373481）、`UseCompressedClassPointers` obsolete（JDK-8363996） |
+| 28（2027-03 预定） | **结构化并发转正（543）**、PEM 转正（542）、Generational Shenandoah 默认开启（535）、AOT 代码编译（544）、ZGC 自适应堆/更快启动（545/546） | **Value Objects 首次预览（401）**、Strict Field Init 预览（539）、Lazy Constants 第 4 次（547）、Simple JSON API 孵化（540）、Vector 第 13 孵化（548） | macOS/x64 端口进入弃用（541） |
 
-面试要点：**26/27 都没有把任何预览特性转正**；**结构化并发 JEP 543 拟在 JDK 28（2027-03）转正**（API 不再变更）；Valhalla 值类型 **JEP 401 已于 2026-07-31 合入 mainline**，目标 JDK 28 预览——"25/26/27 无值类，28 才有首个预览"，但 28 仍是预览，**预计 30+ 才可能 GA**（Brian Goetz："29 LTS 转正过于乐观"）；下一个 LTS 是 29（2027-09）。
+面试要点：**26/27 都没有把任何预览特性转正**；**JDK 28（2027-03）JEP 清单已定（2026-11 核实）**：结构化并发 **JEP 543 转正**、PEM 转正（542）、**JEP 401 Value Objects 首次预览**、Generational Shenandoah 默认开启（535）、AOT 代码编译（544）、Simple JSON API 孵化（540）；Valhalla 值类型 **JEP 401 已于 2026-07-31 合入 mainline**——"25/26/27 无值类，28 才有首个预览"，但 28 仍是预览，**预计 30+ 才可能 GA**（Brian Goetz："29 LTS 转正过于乐观"）；下一个 LTS 是 29（2027-09）。
 
 ### 5.2 面试怎么答 Java 25（与 26/27）
 
-- **能讲清"转正 vs 预览"的差异**：ScopedValue 已可生产使用（替代 ThreadLocal 的首选），结构化并发**仍预览、不建议生产强依赖**（但 JEP 543 拟在 JDK 28 转正，API 已基本定型：第七次预览中 `FailedException` 改为 `ExecutionException`）；
+- **能讲清"转正 vs 预览"的差异**：ScopedValue 已可生产使用（替代 ThreadLocal 的首选），结构化并发**仍预览、不建议生产强依赖**（但 JEP 543 已列入 JDK 28 清单转正，API 已定型：第七次预览中 `FailedException` 改为 `ExecutionException`）；
 - **Compact Object Headers 的价值**：对象头从 128/96 位降到更小，海量小对象场景下**堆内存占用显著下降、GC 压力减轻**——这是"看似底层、实则影响吞吐"的点；
 - **Generational Shenandoah 转正**：低停顿 GC 走向成熟，对延迟敏感服务是利好；
 - **趋势判断**：Java 在"降低内存开销（Lilliput/Compact Headers）"和"并发模型现代化（虚拟线程/结构化并发/ScopedValue）"两条线上持续发力，面试能点出这两条主线。
@@ -217,9 +218,9 @@
 | AI 编码助手 | 杠杆而非代写；review 标准不降；关键路径要求测试 | 盲信 hallucinated API；安全/并发代码不复审 |
 | 可观测性 | OTel 统一 trace/metric/log；eBPF 补内核盲区；持续剖析常驻采样 | 只盯日志/CPU 曲线，不会用 trace+profiler 联动 |
 | MCP | 2024-11 初版 / 2025-06 修订；标准化"模型连工具" | 与 Function Calling 混淆（MCP 是协议层，FC 是模型能力） |
-| Java 25~27 | 25：ScopedValue/Compact Headers/Gen Shenandoah/JEP 512 转正；26：HTTP/3+Applet 移除；27（2026-09-15 GA）：G1 全默认+紧凑对象头默认+JVMCI 移除；结构化并发 JEP 543 拟在 28 转正，JEP 401 Value Objects 已合入 28 预览 | 误以为结构化并发已转正可生产强依赖；误以为 512 是预览；误以为 Valhalla 28 就 GA |
+| Java 25~27 | 25：ScopedValue/Compact Headers/Gen Shenandoah/JEP 512 转正；26：HTTP/3+Applet 移除；27（2026-09-15 GA）：G1 全默认+紧凑对象头默认+JVMCI 移除；结构化并发 JEP 543 已列入 28 转正，JEP 401 Value Objects 已列入 28 预览 | 误以为结构化并发已转正可生产强依赖；误以为 512 是预览；误以为 Valhalla 28 就 GA |
 
-> 本章为新增热点章节（2026-08 补充、2026-09 JDK 27 GA 事实全量复查：G1 默认 GC、紧凑对象头默认、JVMCI 移除、JEP 543/JEP 401 展望 JDK 28、Spring Boot 4.1、Spring AI 2.0、MCP SDK 2.0 等）。内容随生态演进需定期复查。版本事实以 OpenJDK JEP 页面与各项目官方发布说明为准。
+> 本章为新增热点章节（2026-08 补充、2026-09 JDK 27 GA 事实全量复查：G1 默认 GC、紧凑对象头默认、JVMCI 移除、JEP 543/JEP 401 展望 JDK 28、Spring Boot 4.1、Spring AI 2.0、MCP SDK 2.0 等；2026-11 复查：JDK 28 JEP 清单确定（543 转正/401 预览）、Spring Boot 4.2 GA、Spring AI 2.1.0、MCP SDK 2.2.0（stateless modern 协议）、LangChain4j 1.24.1 等）。内容随生态演进需定期复查。版本事实以 OpenJDK JEP 页面与各项目官方发布说明为准。
 
 ---
 

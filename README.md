@@ -26,7 +26,7 @@
 ### 第一部分 Java 语言与 JVM
 | 文件 | 内容 | 难度 | 前置 |
 |---|---|---|---|
-| [01-java-core.md](01-java-core.md) | 泛型/反射/代理/IO-NIO/序列化/Java 8~25 新特性全景 | ●●● | 00 |
+| [01-java-core.md](01-java-core.md) | 泛型/反射/代理/IO-NIO/序列化/Java 8~27 新特性全景 | ●●● | 00 |
 | [02-jvm.md](02-jvm.md) | 内存结构/类加载/GC 算法与 G1-ZGC/故障排查实战/调优方法论 | ●●●● | 01 |
 | [03-concurrency.md](03-concurrency.md) | JMM/synchronized 锁升级/AQS 源码/并发容器/线程池源码/虚拟线程 | ●●●●● | 02 |
 | [04-collections-src.md](04-collections-src.md) | HashMap 1.7↔1.8/ConcurrentHashMap/红黑树/LRU/阻塞队列 源码深度 | ●●●● | 01、03 |
@@ -89,7 +89,7 @@
 | [29-observability-sre.md](29-observability-sre.md) | OpenTelemetry/分布式追踪/日志架构/SLO-SLI/混沌工程/Postmortem | ●●● | 22 监控节 |
 | [30-data-api-design.md](30-data-api-design.md) | 数据分层架构/湖仓一体/CDC/RESTful 深度/gRPC/GraphQL/API 治理 | ●●● | 05/12 |
 | [31-ai-system-architecture.md](31-ai-system-architecture.md) | LLM 推理架构/RAG 全链路/Agent 架构模式/Java AI 生态/AI 系统陷阱 | ●●● | 21 AI 节更佳 |
-| [32-emerging-trends.md](32-emerging-trends.md) | 虚拟线程生产实践/AI 编码协同/可观测性新趋势/Java+AI·MCP/Java 25 LTS 热点 | ●●● | 03 §9、29 |
+| [32-emerging-trends.md](32-emerging-trends.md) | 虚拟线程生产实践/AI 编码协同/可观测性新趋势/Java+AI·MCP/Java 25~28 热点 | ●●● | 03 §9、29 |
 | [33-jvm-production-troubleshooting.md](33-jvm-production-troubleshooting.md) | JVM 生产排查方法论/OOM全场景/内存泄漏/热点排查/堆外容器/案例集/参数速查 | ●●●●● | 02 |
 
 ## 三、学习路线图
@@ -158,7 +158,7 @@
 4. **系统设计有框架**：需求澄清 → 容量预估 → 架构图 → 核心流程 → 高可用 → 扩展性 → 风险与取舍，缺一不可（见 18 章方法论）。
 5. **主动暴露深度**：资深面试官更怕「什么都答得浅」，宁可少答两个题，也要把一个题挖到源码和权衡层面。
 
-## 五、生产状态（2026-09-09）
+## 五、生产状态（2026-11-27）
 
 | 文件 | 行数 | mermaid 图 | 状态 |
 |---|---|---|---|
@@ -177,7 +177,7 @@
 | [12-dubbo-nginx.md](12-dubbo-nginx.md) | 503 | 4 | ✅ |
 | [13-spring-core.md](13-spring-core.md) | 575 | 4 | ✅ |
 | [14-spring-boot.md](14-spring-boot.md) | 552 | 4 | ✅ |
-| [15-spring-cloud-mybatis.md](15-spring-cloud-mybatis.md) | 626 | 5 | ✅ |
+| [15-spring-cloud-mybatis.md](15-spring-cloud-mybatis.md) | 627 | 5 | ✅ |
 | [16-distributed-basics.md](16-distributed-basics.md) | 644 | 6 | ✅ |
 | [17-high-concurrency.md](17-high-concurrency.md) | 574 | 5 | ✅ |
 | [18-system-design-methodology.md](18-system-design-methodology.md) | 564 | 5 | ✅ |
@@ -194,6 +194,7 @@
 | [29-observability-sre.md](29-observability-sre.md) | 470 | 5 | ✅ |
 | [30-data-api-design.md](30-data-api-design.md) | 490 | 3 | ✅ |
 | [31-ai-system-architecture.md](31-ai-system-architecture.md) | 599 | 8 | ✅ |
-| [32-emerging-trends.md](32-emerging-trends.md) | 227 | 0 | ✅ |
+| [32-emerging-trends.md](32-emerging-trends.md) | 228 | 0 | ✅ |
+| [33-jvm-production-troubleshooting.md](33-jvm-production-troubleshooting.md) | - | - | ✅ |
 
-**合计**：33 章（含 00 前置知识章）+ 总览，共 **17,956 行**；全库 **146 张 mermaid 流程图/时序图/状态机图**；**500+ 道面试题**（含详细解答与追问）。另有[「合并版-全部章节.md」](合并版-全部章节.md) 单文件版，方便连续阅读或转存。
+**合计**：33 章（含 00 前置知识章）+ 总览，共 **17,958 行**；全库 **146 张 mermaid 流程图/时序图/状态机图**；**500+ 道面试题**（含详细解答与追问）。另有[「合并版-全部章节.md」](合并版-全部章节.md) 单文件版，方便连续阅读或转存。

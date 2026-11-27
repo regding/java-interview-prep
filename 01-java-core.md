@@ -439,10 +439,10 @@ flowchart LR
 ### 7.4 并发革命：虚拟线程与结构化并发（详见 03-concurrency.md 第 9 节）
 
 - 虚拟线程（JDK 19 预览 / **21 转正 JEP 444**）：JVM 调度的轻量线程，阻塞时自动从载体线程卸载（unmount），百万级并发成为可能；适合 IO 密集；**JDK 24 JEP 491 修复了 synchronized 导致的 pinning**（见 03 章 §9.1），虚拟线程进入 synchronized 不再钉死载体线程；
-- 结构化并发：`StructuredTaskScope` 让并发任务的「生命周期跟随代码块」、统一错误处理与取消；**JDK 19 孵化 → 21/22/23/24 四次预览（JEP 453/462/480/499）→ 25 第五次预览（JEP 505）→ 26 第六次（JEP 525）/ 27 第七次预览（JEP 533）**；**JEP 543 已于 2026-09-08 提名为 Candidate，拟在 JDK 28（2027-03）转正（API 不再变更）**——第七次预览中 `FailedException` 改为 `ExecutionException`，与 `Future.get()` 异常模型统一；与之配套的 `ScopedValue` 已在 **Java 25 JEP 506 转正**为标准 API。
+- 结构化并发：`StructuredTaskScope` 让并发任务的「生命周期跟随代码块」、统一错误处理与取消；**JDK 19 孵化 → 21/22/23/24 四次预览（JEP 453/462/480/499）→ 25 第五次预览（JEP 505）→ 26 第六次（JEP 525）/ 27 第七次预览（JEP 533）**；**JEP 543 已列入 JDK 28（2027-03）JEP 清单转正（无预览后缀、API 定型，2026-11 核实）**——第七次预览中 `FailedException` 改为 `ExecutionException`，与 `Future.get()` 异常模型统一；与之配套的 `ScopedValue` 已在 **Java 25 JEP 506 转正**为标准 API。
 - **JDK 26（2026-03-17 GA，非 LTS）要点**：HttpClient 支持 **HTTP/3**（JEP 517）、**AOT 对象缓存支持任意 GC**（JEP 516，修复 24 的 AOT 在 ZGC 下不可用）、深反射改 final 字段开始运行时告警（JEP 500，"final 真的 final"铺路）、**Applet API 彻底移除**（JEP 504）、G1 减同步提吞吐（JEP 522）；预览线全部原地续期未转正。
 - **JDK 27（2026-09-15 GA，非 LTS）要点**：**G1 成为全环境默认 GC**（JEP 523）、**紧凑对象头默认开启**（JEP 534，96bit→64bit，海量小对象内存显著下降）、TLS 1.3 后量子混合密钥交换默认启用（JEP 527）、JFR 记录脱敏（JEP 536）；**JVMCI 整体移除**（JDK-8382582，含 `jdk.internal.vm.ci` / `jdk.graal.compiler` 模块、`-XX:+UseGraalJIT` 等标志全部删除）；**`-noverify` / `-Xverify:none` 移除**（JDK-8373481）；`UseCompressedClassPointers` 标志 obsolete（JDK-8363996，恒压缩）。
-- **Valhalla 时间线**：**JEP 401 Value Objects (Preview) 已于 2026-07-31 合入 OpenJDK mainline**（197,000+ 行代码，1,816 文件），目标 JDK 28（2027-03）预览——「25/26/27 无值类，28 才有首个预览」是版本体感考点。同批合入的还有 JEP 539（Strict Field Initialization）。注意：JEP 401 在 JDK 28 仍是预览，Brian Goetz 表示 29 LTS 转正「过于乐观」，预计 JDK 30+ 才可能 GA；**结构化并发 JEP 543 同样拟在 JDK 28 转正**。
+- **Valhalla 时间线**：**JEP 401 Value Objects (Preview) 已于 2026-07-31 合入 OpenJDK mainline**（197,000+ 行代码，1,816 文件），已列入 JDK 28（2027-03）JEP 清单（预览）——「25/26/27 无值类，28 才有首个预览」是版本体感考点。同批合入的还有 JEP 539（Strict Field Initialization）。注意：JEP 401 在 JDK 28 仍是预览，Brian Goetz 表示 29 LTS 转正「过于乐观」，预计 JDK 30+ 才可能 GA；**结构化并发 JEP 543 同样已列入 JDK 28 清单转正**。
 - **LTS 判断**：21/25 是 LTS，26/27 非 LTS，**下一个 LTS 是 29（2027-09）**；Oracle 对 25 的支持到 2030-09（Extended 2033-09），Temurin 25 到 2031-09。
 
 ### 7.5 版本时间线（JDK 8 → 27）
@@ -465,7 +465,7 @@ flowchart LR
 | 24 | **Compact Object Headers 实验（JEP 450）**、**JEP 491 修复虚拟线程 synchronized pinning**、Class-File API 转正（JEP 484）、Stream Gatherers 转正（JEP 485）、Primitive Types in Patterns 第二预览（JEP 488） |
 | 25 (LTS) | **Compact Object Headers 转正（JEP 519，原 24 实验）**、**ScopedValue 转正（JEP 506）**、Module Import 声明转正（JEP 511）、Flexible Constructor Bodies 转正（JEP 513）、**Compact Source Files 转正（JEP 512）**；Structured Concurrency 第五次预览（JEP 505）、Primitive Types in Patterns 第三预览（JEP 507）——两者仍处预览；Valhalla 仅落地「模式中原始类型」预览，值类型/特化泛型尚未到来 |
 | 26 | **HttpClient 支持 HTTP/3（JEP 517）**、AOT 对象缓存支持任意 GC（JEP 516）、深反射改 final 字段运行时告警（JEP 500）、**Applet API 移除（JEP 504）**、G1 减同步提吞吐（JEP 522）；结构化并发第六预览（JEP 525）、Lazy Constants 第二预览（JEP 526，Stable Values 改名）、Primitive Types 第四预览（JEP 530）——预览线全部未转正；**Thread.stop() 彻底移除** |
-| 27 | **G1 成为全环境默认 GC（JEP 523）**、**紧凑对象头默认开启（JEP 534，对象头 96→64 bit）**、TLS 1.3 后量子混合密钥交换（JEP 527）、JFR 数据脱敏（JEP 536）；**JVMCI 整体移除**（JDK-8382582）、**`-noverify`/`-Xverify:none` 移除**（JDK-8373481）、`UseCompressedClassPointers` obsolete；结构化并发第七预览（JEP 533）仍未转正，**JEP 543 拟在 JDK 28 转正**；**Value Objects JEP 401 已合入 mainline，排入 JDK 28 预览** |
+| 27 | **G1 成为全环境默认 GC（JEP 523）**、**紧凑对象头默认开启（JEP 534，对象头 96→64 bit）**、TLS 1.3 后量子混合密钥交换（JEP 527）、JFR 数据脱敏（JEP 536）；**JVMCI 整体移除**（JDK-8382582）、**`-noverify`/`-Xverify:none` 移除**（JDK-8373481）、`UseCompressedClassPointers` obsolete；结构化并发第七预览（JEP 533）仍未转正，**JEP 543 已列入 JDK 28 清单转正**；**Value Objects JEP 401 已合入 mainline，列入 JDK 28 预览** |
 
 > 图示：Java 8 → 27 新特性演进时间线（主线 + 预览支线）
 

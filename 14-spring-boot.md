@@ -2,7 +2,7 @@
 [⬅️ 上一章](13-spring-core.md) · [📖 返回目录](README.md) · [➡️ 下一章](15-spring-cloud-mybatis.md)
 # 14 · Spring Boot 原理与自动装配
 
-> 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章要求把 Spring Boot 从"脚手架"还原成"一套可解释的机制"：自动装配怎么找到配置类、按什么条件生效；SpringApplication.run 的每个阶段能插什么扩展点；自定义 Starter 的正确姿势；内嵌容器与生产就绪能力；以及 3.x 时代（Jakarta/AOT/Native）的迁移决策。**版本现状（2026-09 核实）**：**Spring Boot 4 已是当前主线**（4.0 GA 2025-11-20、当前 4.1.1）：基线 Java 17+（推荐 JDK 25）+ **Spring Framework 7.0.9** + **Jakarta EE 11**（Servlet 6.1/Tomcat 11）；最重磅变化是**模块化重构**——starter 改名 `spring-boot-starter-webmvc`（原 web）、Flyway/Liquibase 需显式 starter、过渡桥梁 `spring-boot-starter-classic`；Framework 7 特性：JSpecify 全库空安全、API 版本化一等支持、HTTP Service Registry、`@Retryable`/`@ConcurrencyLimit` 合入 spring-core、RestTemplate deprecated、Undertow 移除；**3.5 是 3.x 末线且 OSS 支持已于 2026-06-30 终止**（Framework 6.2 同日终止）——本章机制讲解以 Boot 3.x 为主体（原理不变），版本差异处注明 4.x。
+> 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章要求把 Spring Boot 从"脚手架"还原成"一套可解释的机制"：自动装配怎么找到配置类、按什么条件生效；SpringApplication.run 的每个阶段能插什么扩展点；自定义 Starter 的正确姿势；内嵌容器与生产就绪能力；以及 3.x 时代（Jakarta/AOT/Native）的迁移决策。**版本现状（2026-11 核实）**：**Spring Boot 4 已是当前主线**（4.0 GA 2025-11-20；**4.2.0 GA 2026-11-25**，4.1 维护线 4.1.3）：基线 Java 17+（推荐 JDK 25）+ **Spring Framework 7.1.0**（7.0 维护线 7.0.11） + **Jakarta EE 11**（Servlet 6.1/Tomcat 11）；最重磅变化是**模块化重构**——starter 改名 `spring-boot-starter-webmvc`（原 web）、Flyway/Liquibase 需显式 starter、过渡桥梁 `spring-boot-starter-classic`；Framework 7 特性：JSpecify 全库空安全、API 版本化一等支持、HTTP Service Registry、`@Retryable`/`@ConcurrencyLimit` 合入 spring-core、RestTemplate deprecated、Undertow 移除；**3.5 是 3.x 末线且 OSS 支持已于 2026-06-30 终止**（Framework 6.2 同日终止）——本章机制讲解以 Boot 3.x 为主体（原理不变），版本差异处注明 4.x。
 > 🧭 初学者前置：13 章 Spring Core + 会用 Maven 建 Spring Boot 工程（00 章 §3）。
 
 **📌 本章速览：核心要点**
@@ -440,7 +440,7 @@ sequenceDiagram
 
 ## 6. Spring Boot 3.x 新特性
 
-> 版本注记（2026-09）：Boot 4 已 GA（2025-11-20）并成为当前主线（4.1.x），6.x 节讲的自动装配/条件注解/生命周期机制在 4.x **原理不变**，变化集中在「模块化重构」（starter 改名 web→webmvc、Flyway/Liquibase 显式 starter、过渡桥梁 starter-classic）与基线升级（Framework 7.0.9 + Jakarta EE 11）。3.5 OSS 支持已于 2026-06-30 终止——仍在 3.x 的生产系统应制定 4.x 迁移计划。
+> 版本注记（2026-11）：Boot 4 已 GA（2025-11-20）并成为当前主线（**4.2.0 GA 2026-11-25**，4.1 维护线 4.1.3），6.x 节讲的自动装配/条件注解/生命周期机制在 4.x **原理不变**，变化集中在「模块化重构」（starter 改名 web→webmvc、Flyway/Liquibase 显式 starter、过渡桥梁 starter-classic）与基线升级（Framework 7.1.0 + Jakarta EE 11）。Boot 4.2 起 Apache Pulsar 支持进入弃用流程。3.5 OSS 支持已于 2026-06-30 终止——仍在 3.x 的生产系统应制定 4.x 迁移计划。
 
 ### 6.1 Jakarta EE 9 与基线提升
 
@@ -459,7 +459,7 @@ sequenceDiagram
 
 ### 6.2 AOT 编译与 GraalVM 原生镜像
 
-> 版本注记（2026-09 核实）：**GraalVM 定位已变**——2025-09 起 Graal JIT 不再随 JDK 25+ 提供（JVM 内 AOT 目标由 OpenJDK Project Leyden 承接，JEP 514/515/516），**native-image 成为 GraalVM 独立产品能力**（当前 25.x 创新线 25.3.4.1，基线 JDK 25，月度创新 + 季度 CPU 节奏）；Spring Boot 4 要求 GraalVM 25 + 新版 reachability metadata 格式。「GraalVM 随 JDK 发布」是过时认知。
+> 版本注记（2026-11 核实）：**GraalVM 定位已变**——2025-09 起 Graal JIT 不再随 JDK 25+ 提供（JVM 内 AOT 目标由 OpenJDK Project Leyden 承接，JEP 514/515/516），**native-image 成为 GraalVM 独立产品能力**（当前 25.x 创新线 25.6.5.1——Innovation 6，2026-11-24，基线 JDK 25.0.5.1，月度创新 + 季度 CPU 节奏）；Spring Boot 4 要求 GraalVM 25 + 新版 reachability metadata 格式。「GraalVM 随 JDK 发布」是过时认知。
 
 ```text
 Spring AOT（Ahead-Of-Time）引擎：
@@ -534,7 +534,7 @@ Spring AOT（Ahead-Of-Time）引擎：
 | 优雅停机 | graceful + timeout-per-shutdown-phase；K8s 需 preStop + 终止宽限期配合 |
 | 日志体系 | 默认 Logback；logback-spring.xml + springProfile；生产要 JSON 结构化 + 脱敏 + 滚动 |
 | Boot 3 三件套 | Java 17 + Framework 6 + Jakarta EE 9（javax→jakarta 全局替换） |
-| Boot 4 三件套 | Java 17+（推荐 25）+ Framework 7.0.9 + Jakarta EE 11（Servlet 6.1/Tomcat 11）；模块化重构 starter 改名（web→webmvc）；3.5 OSS 支持已于 2026-06-30 终止 |
+| Boot 4 三件套 | Java 17+（推荐 25）+ Framework 7.1.0 + Jakarta EE 11（Servlet 6.1/Tomcat 11）；模块化重构 starter 改名（web→webmvc）；3.5 OSS 支持已于 2026-06-30 终止 |
 | 注册机制单轨 | 3.x 只认 AutoConfiguration.imports，spring.factories 移除 |
 | AOT/Native | 构建期生成静态 BeanFactory 代码 + 元数据；反射/代理/资源显式声明，CGLIB 不可用 |
 | 迁移策略 | 依赖生态先行→javax 替换→imports 迁移→废弃 API 清理→2.7 过渡灰度 |
