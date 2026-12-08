@@ -11,7 +11,7 @@
 2. 数据湖 = 存储原始数据（Schema-on-Read），数据仓库 = 存储结构化数据（Schema-on-Write），湖仓一体 = 两者结合（Iceberg/Delta Lake/Hudi）——是当前数据架构的主流方向；
 3. CDC（Debezium/Canal）是数据同步的核心基础设施——监听 binlog 实时捕获变更，实现 MySQL→ES/Redis/数据仓库的准实时同步；
 4. RESTful 不只是「用 HTTP 动词」——幂等性设计、HATEOAS、分页策略、错误码规范、版本管理才是深度所在；
-5. gRPC 比 REST 快 5-10 倍（Protobuf 序列化 + HTTP/2 多路复用），适合内部服务间高频通信；GraphQL 适合多端差异化查询，但有 N+1 问题。
+5. gRPC 的序列化与连接复用开销更低，内部高频通信通常明显优于 REST（差距强依赖报文大小与网络环境，倍数以自身压测为准）；GraphQL 适合多端差异化查询，但有 N+1 问题。
 
 ---
 
@@ -89,9 +89,9 @@ flowchart TD
 
 | 框架 | 开源方 | 核心特性 | 适用 |
 |---|---|---|---|
-| Apache Iceberg | Netflix→Apache（v1.11.0） | 快照隔离、Schema 演进、隐藏分区 | 全场景首选 |
-| Delta Lake | Databricks（v4.3.1） | ACID 事务、时间旅行、Z-Order 索引 | Databricks 生态 |
-| Apache Hudi | Uber→Apache（v1.2.0） | 增量处理、CDC 友好、Upsert 高效 | 增量更新场景 |
+| Apache Iceberg | Netflix→Apache（v1.12.0） | 快照隔离、Schema 演进、隐藏分区 | 全场景首选 |
+| Delta Lake | Databricks（v4.4.1） | ACID 事务、时间旅行、Z-Order 索引 | Databricks 生态 |
+| Apache Hudi | Uber→Apache（v1.2.1） | 增量处理、CDC 友好、Upsert 高效 | 增量更新场景 |
 
 **Iceberg 核心特性**：
 - **快照隔离**：读操作不阻塞写操作，读写并发安全
@@ -284,7 +284,7 @@ Body: { "items": [...], "amount": 99.99 }
 
 | 维度 | gRPC | REST |
 |---|---|---|
-| 性能 | 快 5-10 倍（Protobuf + HTTP/2） | 慢（JSON + HTTP/1.1） |
+| 性能 | 更高（Protobuf + HTTP/2，差距随报文与网络而变） | 较低（JSON + HTTP/1.1） |
 | 类型安全 | 强类型（.proto） | 弱类型（JSON） |
 | 流式支持 | 原生支持 | 需 WebSocket/SSE |
 | 浏览器支持 | 需 gRPC-Web 代理 | 原生支持 |
@@ -303,7 +303,7 @@ Body: { "items": [...], "amount": 99.99 }
 
 > **Q7：gRPC 什么时候比 REST 好？**
 >
-> **答**：三个场景——（1）**内部服务间高频通信**：gRPC 快 5-10 倍，序列化/反序列化开销低；（2）**强类型接口**：.proto 文件自动生成客户端，避免 JSON 解析错误；（3）**流式传输**：Server Stream（服务端推送）、Bidirectional Stream（双向流）是 gRPC 原生能力，REST 需要额外方案。**不用 gRPC 的场景**：外部 API（浏览器兼容性）、低频调用（性能差异不明显）、需要人类可读的调试场景。
+> **答**：三个场景——（1）**内部服务间高频通信**：Protobuf 序列化/反序列化开销低 + HTTP/2 多路复用，性能通常明显优于 REST（差距随报文大小与网络环境而变，以自身压测为准）；（2）**强类型接口**：.proto 文件自动生成客户端，避免 JSON 解析错误；（3）**流式传输**：Server Stream（服务端推送）、Bidirectional Stream（双向流）是 gRPC 原生能力，REST 需要额外方案。**不用 gRPC 的场景**：外部 API（浏览器兼容性）、低频调用（性能差异不明显）、需要人类可读的调试场景。
 
 > **追问：gRPC 的错误处理怎么做？**
 >
@@ -471,7 +471,7 @@ sequenceDiagram
 | RESTful 幂等 | GET/PUT/DELETE 天然幂等，POST 用 Idempotency-Key |
 | 分页策略 | Offset 简单但深度分页差，Cursor 性能稳定 |
 | 错误码 | 4xx 客户端错误，5xx 服务端错误，429 限流 |
-| gRPC | Protobuf+HTTP/2，快 5-10 倍，适合内部高频通信 |
+| gRPC | Protobuf+HTTP/2，开销更低，适合内部高频通信 |
 | gRPC vs REST | 内部→gRPC，外部→REST，实时→Stream |
 | GraphQL | 客户端指定字段，避免过度/不足获取 |
 | N+1 问题 | DataLoader 批量化+缓存，Netflix DGS/Spring GraphQL |

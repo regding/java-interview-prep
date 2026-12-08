@@ -57,7 +57,7 @@
 ```mermaid
 flowchart TD
     Client["客户端"] --> Conn["连接器<br/>认证 权限校验 连接池<br/>wait_timeout 空闲回收"]
-    Conn --> Cache{查询缓存<br/>5.7 默认关 8.0 已移除}
+    Conn --> Cache{"查询缓存<br/>5.7 默认关 8.0 已移除"}
     Cache -- 命中 --> Ret["直接返回结果"]
     Cache -- 未命中 --> Parser["分析器<br/>词法分析拆 token<br/>语法分析建语法树"]
     Parser --> Optimizer["优化器<br/>选索引 定 join 顺序<br/>生成执行计划"]
@@ -352,7 +352,7 @@ A：`UPDATE stock SET stock = stock - #{n} WHERE id = ? AND stock >= #{n}`——
 
 ### 7.2 redo log 与崩溃恢复
 
-- 循环写（ib_logfile，8.0 默认 2 个×48MB 起步可调）；写策略由 `innodb_flush_log_at_trx_commit` 决定：0（每秒刷，可能丢 1s）、1（每次提交刷，默认，不丢）、2（每次提交写 OS cache，每秒刷，OS 崩溃丢 1s）。
+- 循环写：**8.0.30 起用 `innodb_redo_log_capacity`（默认 100MB）统一管理**，取代旧的 `innodb_log_file_size`/`innodb_log_files_in_group`（旧版才是 ib_logfile 2 个×48MB 起步可调）；写策略由 `innodb_flush_log_at_trx_commit` 决定：0（每秒刷，可能丢 1s）、1（每次提交刷，默认，不丢）、2（每次提交写 OS cache，每秒刷，OS 崩溃丢 1s）。
 - LSN（Log Sequence Number）串联：页上的 LSN 与 redo 的 LSN 比较，小于的才重放（幂等）。
 - 崩溃恢复：从 checkpoint 位置向后重放 redo（前滚）+ 用 undo 回滚未提交事务（后滚）。"崩溃恢复不丢已提交事务"由 redo 保证。
 

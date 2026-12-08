@@ -200,9 +200,9 @@ Proxy.newProxyInstance(classLoader, new Class[]{UserService.class}, handler);
 
 ```mermaid
 flowchart TD
-    Start["需要 AOP/代理增强"] --> HasInterface{目标类有接口吗?}
+    Start["需要 AOP/代理增强"] --> HasInterface{"目标类有接口吗?"}
     HasInterface -- 是 --> JDK["JDK Proxy<br/>运行时生成接口实现类 Proxy0<br/>InvocationHandler 分发"]
-    HasInterface -- 否 --> CheckFinal{目标类或方法是否 final?}
+    HasInterface -- 否 --> CheckFinal{"目标类或方法是否 final?"}
     CheckFinal -- 否 --> CGLIB["CGLIB<br/>ASM 生成子类<br/>MethodInterceptor + FastClass"]
     CheckFinal -- 是 --> Fail["无法代理<br/>改造代码或换方案"]
     JDK --> Spring1["Spring AOP 可配 proxyTargetClass=true<br/>MyBatis Mapper 用它"]
@@ -225,7 +225,7 @@ flowchart TD
 
 解答：JDK 16+ 时代两者性能差距已很小，选型优先级：能接口就 JDK Proxy（少依赖、语义清晰）；目标类没有接口或需要代理具体类（如 `@Configuration`）就用 CGLIB。Spring Boot 2.x 默认 CGLIB 是为了「接口 + 实现」分离的老项目也能代理实现类方法。注意 CGLIB 不能代理 final 类/方法，JDK Proxy 不能代理无接口类，这是硬约束而非性能问题。
 
-**追问**：CGLIB 代理的目标类构造函数会被调用吗？——会，子类化必然调用父类构造器（默认无参）。Spring 里 CGLIB 用 Objenesis 绕过构造器创建实例（不调用构造器），所以被代理 Bean 的构造器逻辑在代理场景下可能不执行——这是排查「构造器里初始化的字段为 null」类问题的隐藏方向。
+**追问**：CGLIB 代理的目标类构造函数会被调用吗？——分两种情况：① **原生 CGLIB** 的 `Enhancer.create()` 子类化时会调用父类构造器（通常是默认无参构造），这是字节码生成子类的必然要求；② **Spring AOP** 默认走 `ObjenesisCglibAopProxy`，用 Objenesis 绕过构造器直接实例化代理与目标（**不调用构造器**）。所以「被代理 Bean 的构造器逻辑在 Spring 下可能不执行」是排查「构造器里初始化的字段为 null」类问题的隐藏方向。
 
 **Q2：为什么 @Transactional 在同类内部调用不生效？**
 
@@ -284,7 +284,7 @@ try (FileInputStream in = new FileInputStream("a");
 
 解答：主体异常优先，close 异常被抑制进 suppressed 数组；只有主体没抛异常时 close 的异常才会抛出。这保证「业务失败的原因不被资源关闭失败掩盖」。老式 finally 写法做不到这一点——finally 里抛异常会覆盖主体异常，这是 try-with-resources 最重要的工程价值。
 
-**追问**：suppressed 异常会影响性能吗？——会，addSuppressed 有内存与栈填充开销；JDK 7 曾因此被诟病，JIT 已优化掉大部分（-XX:-OmitStackTraceInFastThrow 相关）。高频抛异常路径无论哪种写法都该避免。
+**追问**：suppressed 异常会影响性能吗？——会，addSuppressed 有内存与栈填充开销；JDK 7 曾因此被诟病，JIT 对异常构造路径有优化，但与 FastThrow 无栈优化（-XX:-OmitStackTraceInFastThrow，见下方 Q3）不是一回事。高频抛异常路径无论哪种写法都该避免。
 
 **Q3：线上日志里大量「Exception in thread main」却没有业务堆栈，为什么？**
 
@@ -315,8 +315,8 @@ flowchart LR
 ### 5.2 Selector 原理与经典坑
 
 - 三件套：`Selector` 注册 `OP_ACCEPT/OP_READ/OP_WRITE`，`select()` 阻塞直到有通道就绪，`selectedKeys()` 取就绪集合；
-- Linux 上底层是 **epoll**（事件驱动、O(1) 就绪检测、无需轮询全部 fd），Windows 是 select 模型，macOS 是 kqueue；
-- **经典空轮询 bug**（JDK-6403933，JDK 6u18 修复）：极端情况下 selector 空转导致 CPU 100%，Netty 的兜底方案是「检测到空轮询 N 次就重建 Selector」（换新 selector 并重新注册所有 channel）；
+- Linux 上底层是 **epoll**（事件驱动、避免每次全量扫描 fd、按就绪事件返回），Windows 是 select 模型，macOS 是 kqueue；
+- **经典空轮询 bug**（JDK-6403933，官方修复版本为 JDK 7；Netty 在旧 JDK 上仍做重建 Selector 兜底）：极端情况下 selector 空转导致 CPU 100%，Netty 的兜底方案是「检测到空轮询 N 次就重建 Selector」（换新 selector 并重新注册所有 channel）；
 - epoll 的 LT/ET：Java NIO 只有水平触发（LT）；Netty 的 `EpollServerSocketChannel`（netty-transport-native-epoll）可配边缘触发（ET）。
 
 ### 5.3 Reactor 与 Proactor
@@ -349,7 +349,7 @@ flowchart LR
 
 解答：把「等数据」从线程里剥离。BIO 下线程阻塞在 read 上，1 万连接需要 1 万线程；Selector 下 1 个线程可以同时监听 1 万个通道的「数据就绪」事件，就绪后才派发处理。本质是**事件驱动替代线程阻塞**：线程是昂贵资源（栈内存 + 上下文切换），事件是廉价的。代价是编程模型反转（回调/状态机），所以 Netty 封装了 Reactor 模型让业务方写起来像同步。
 
-**追问**：select/poll/epoll 的区别？——select 每次调用要拷贝全部 fd 集合到内核且线性扫描（上限 1024）；poll 用链表去掉上限但仍是线性扫描；epoll 用内核事件表 + 回调，就绪事件直接返回给用户，O(1) 复杂度。Java NIO 在 Linux 上就是 epoll。
+**追问**：select/poll/epoll 的区别？——select 每次调用要拷贝全部 fd 集合到内核且线性扫描（上限 1024，`fd_set` 固定大小）；poll 传的是 `struct pollfd` 数组（不是链表），去掉数量上限但仍需每次全量遍历；epoll 用内核事件表 + 就绪回调，避免每次全量传入/扫描 fd，**开销与就绪事件数 k 成正比（O(k)，并非 O(1)）**，注册/删除 fd 走红黑树 O(log n)。Java NIO 在 Linux 上就是 epoll。
 
 **Q2：Java NIO 的零拷贝有哪些手段？Netty 里分别对应什么？**
 
@@ -370,7 +370,7 @@ flowchart LR
 ### 6.1 Java 原生序列化
 
 - `Serializable` 是标记接口，序列化走 `ObjectOutputStream`（反射遍历字段）；
-- **serialVersionUID**：不写则由 JVM 按类结构自动计算——类结构一变（加字段、改类型）UID 就变，反序列化直接 `InvalidClassException`。所以必须显式声明 `private static final long serialVersionUID = 1L;`；
+- **serialVersionUID**：不写则由 JVM 按类结构自动计算——默认算法对多数结构性改动敏感（新增/删除字段、方法签名变化都会改 UID，但 `private static`/`private transient` 字段与非 private 方法被排除），UID 一变反序列化直接 `InvalidClassException`。所以必须显式声明 `private static final long serialVersionUID = 1L;`；
 - 兼容规则：新增字段 → 反序列化用默认值；删除字段 → 忽略；改字段类型 → 不兼容；`transient` 字段不序列化；`static` 不参与；
 - 性能：慢（反射 + 写类描述符）、体积大（存类名全限定名）；跨语言：仅 Java；
 - **安全**：readObject 反序列化不可信数据 = 远程代码执行（CommonsCollections 等 gadget 链），RMI、JDK 序列化是重灾区。防护：`ObjectInputFilter`（JDK 9+）白名单过滤，或干脆不用。
@@ -398,7 +398,7 @@ flowchart LR
 
 **Q1：serialVersionUID 的作用？不加会怎样？**
 
-解答：序列化兼容性的版本标识。反序列化时 JVM 比对本地类与流中类的 UID，不一致抛 InvalidClassException。不显式声明时 JVM 按类结构（字段、方法、修饰符）计算默认 UID——类一改就变，导致「加个字段后老数据全反序列化失败」。所以规范是显式声明固定值，字段演进靠「新增字段走默认值、删除字段被忽略」的兼容规则。**改字段类型或删字段（非 transient）属于破坏性变更，必须评估存量数据**。
+解答：序列化兼容性的版本标识。反序列化时 JVM 比对本地类与流中类的 UID，不一致抛 InvalidClassException。不显式声明时 JVM 按类结构（字段、方法、修饰符）计算默认 UID——该算法对多数结构性改动敏感，且排除 `private static`/`private transient` 字段与非 private 方法，并非「随便加个字段就必然失败」，但默认 UID 下新增字段确实可能让老数据反序列化失败。所以规范是显式声明固定值，字段演进靠「新增字段走默认值、删除字段被忽略」的兼容规则。**显式声明 UID 时新增字段通常可兼容（读到默认值），改字段类型或删字段（非 transient）才属于破坏性变更，必须评估存量数据**。
 
 **追问**：加字段后反序列化老数据，新字段是什么值？——默认值（对象为 null、int 为 0）；如果新字段没有默认值语义，需要自定义 `readObject` 做兼容处理（给默认值/迁移逻辑）。
 
@@ -441,9 +441,9 @@ flowchart LR
 - 虚拟线程（JDK 19 预览 / **21 转正 JEP 444**）：JVM 调度的轻量线程，阻塞时自动从载体线程卸载（unmount），百万级并发成为可能；适合 IO 密集；**JDK 24 JEP 491 修复了 synchronized 导致的 pinning**（见 03 章 §9.1），虚拟线程进入 synchronized 不再钉死载体线程；
 - 结构化并发：`StructuredTaskScope` 让并发任务的「生命周期跟随代码块」、统一错误处理与取消；**JDK 19 孵化 → 21/22/23/24 四次预览（JEP 453/462/480/499）→ 25 第五次预览（JEP 505）→ 26 第六次（JEP 525）/ 27 第七次预览（JEP 533）**；**JEP 543 已列入 JDK 28（2027-03）JEP 清单转正（无预览后缀、API 定型，2026-11 核实）**——第七次预览中 `FailedException` 改为 `ExecutionException`，与 `Future.get()` 异常模型统一；与之配套的 `ScopedValue` 已在 **Java 25 JEP 506 转正**为标准 API。
 - **JDK 26（2026-03-17 GA，非 LTS）要点**：HttpClient 支持 **HTTP/3**（JEP 517）、**AOT 对象缓存支持任意 GC**（JEP 516，修复 24 的 AOT 在 ZGC 下不可用）、深反射改 final 字段开始运行时告警（JEP 500，"final 真的 final"铺路）、**Applet API 彻底移除**（JEP 504）、G1 减同步提吞吐（JEP 522）；预览线全部原地续期未转正。
-- **JDK 27（2026-09-15 GA，非 LTS）要点**：**G1 成为全环境默认 GC**（JEP 523）、**紧凑对象头默认开启**（JEP 534，96bit→64bit，海量小对象内存显著下降）、TLS 1.3 后量子混合密钥交换默认启用（JEP 527）、JFR 记录脱敏（JEP 536）；**JVMCI 整体移除**（JDK-8382582，含 `jdk.internal.vm.ci` / `jdk.graal.compiler` 模块、`-XX:+UseGraalJIT` 等标志全部删除）；**`-noverify` / `-Xverify:none` 移除**（JDK-8373481）；`UseCompressedClassPointers` 标志 obsolete（JDK-8363996，恒压缩）。
-- **Valhalla 时间线**：**JEP 401 Value Objects (Preview) 已于 2026-07-31 合入 OpenJDK mainline**（197,000+ 行代码，1,816 文件），已列入 JDK 28（2027-03）JEP 清单（预览）——「25/26/27 无值类，28 才有首个预览」是版本体感考点。同批合入的还有 JEP 539（Strict Field Initialization）。注意：JEP 401 在 JDK 28 仍是预览，Brian Goetz 表示 29 LTS 转正「过于乐观」，预计 JDK 30+ 才可能 GA；**结构化并发 JEP 543 同样已列入 JDK 28 清单转正**。
-- **LTS 判断**：21/25 是 LTS，26/27 非 LTS，**下一个 LTS 是 29（2027-09）**；Oracle 对 25 的支持到 2030-09（Extended 2033-09），Temurin 25 到 2031-09。
+- **JDK 27（2026-09-15 GA，非 LTS）要点**：**G1 成为全环境默认 GC**（JEP 523）、**紧凑对象头默认开启**（JEP 534，96bit→64bit，海量小对象内存显著下降）、TLS 1.3 后量子混合密钥交换默认启用（JEP 527）、JFR 记录脱敏（JEP 536）；**JVMCI 整体移除**（JDK-8382582，含 `jdk.internal.vm.ci` / `jdk.graal.compiler` 模块、`-XX:+UseGraalJIT` 等标志全部删除）；**`-noverify` / `-Xverify:none` 移除**（JDK-8373481）；`UseCompressedClassPointers` 标志 JDK 25 起 deprecated（JDK-8350753），JDK 27 默认紧凑对象头（JEP 534）下恒压缩，obsolete 提案 JDK-8363996 截至 2026-12-08 仍为 Unresolved。
+- **Valhalla 时间线**：**JEP 401 Value Objects (Preview) 已于 2026-07-31 合入 OpenJDK mainline**（197,000+ 行代码，1,816 文件），已列入 JDK 28（2027-03）JEP 清单（预览）——「25/26/27 无值类，28 才有首个预览」是版本体感考点。同批合入的还有 JEP 539（Strict Field Initialization）。注意：JEP 401 在 JDK 28 仍是预览，Brian Goetz 表示「指望 JDK 29 退出预览过于乐观」，具体 GA 版本未定（未核实）；**结构化并发 JEP 543 同样已列入 JDK 28 清单转正**。
+- **LTS 判断**：21/25 是 LTS，26/27 非 LTS，**下一个 LTS 是 29（2027-09）**；Oracle 对 25 的支持到 2030-09（Extended 2033-09），Temurin 25 到 2033-09。
 
 ### 7.5 版本时间线（JDK 8 → 27）
 
@@ -465,7 +465,7 @@ flowchart LR
 | 24 | **Compact Object Headers 实验（JEP 450）**、**JEP 491 修复虚拟线程 synchronized pinning**、Class-File API 转正（JEP 484）、Stream Gatherers 转正（JEP 485）、Primitive Types in Patterns 第二预览（JEP 488） |
 | 25 (LTS) | **Compact Object Headers 转正（JEP 519，原 24 实验）**、**ScopedValue 转正（JEP 506）**、Module Import 声明转正（JEP 511）、Flexible Constructor Bodies 转正（JEP 513）、**Compact Source Files 转正（JEP 512）**；Structured Concurrency 第五次预览（JEP 505）、Primitive Types in Patterns 第三预览（JEP 507）——两者仍处预览；Valhalla 仅落地「模式中原始类型」预览，值类型/特化泛型尚未到来 |
 | 26 | **HttpClient 支持 HTTP/3（JEP 517）**、AOT 对象缓存支持任意 GC（JEP 516）、深反射改 final 字段运行时告警（JEP 500）、**Applet API 移除（JEP 504）**、G1 减同步提吞吐（JEP 522）；结构化并发第六预览（JEP 525）、Lazy Constants 第二预览（JEP 526，Stable Values 改名）、Primitive Types 第四预览（JEP 530）——预览线全部未转正；**Thread.stop() 彻底移除** |
-| 27 | **G1 成为全环境默认 GC（JEP 523）**、**紧凑对象头默认开启（JEP 534，对象头 96→64 bit）**、TLS 1.3 后量子混合密钥交换（JEP 527）、JFR 数据脱敏（JEP 536）；**JVMCI 整体移除**（JDK-8382582）、**`-noverify`/`-Xverify:none` 移除**（JDK-8373481）、`UseCompressedClassPointers` obsolete；结构化并发第七预览（JEP 533）仍未转正，**JEP 543 已列入 JDK 28 清单转正**；**Value Objects JEP 401 已合入 mainline，列入 JDK 28 预览** |
+| 27 | **G1 成为全环境默认 GC（JEP 523）**、**紧凑对象头默认开启（JEP 534，对象头 96→64 bit）**、TLS 1.3 后量子混合密钥交换（JEP 527）、JFR 数据脱敏（JEP 536）；**JVMCI 整体移除**（JDK-8382582）、**`-noverify`/`-Xverify:none` 移除**（JDK-8373481）、`UseCompressedClassPointers` 标志 JDK 25 起 deprecated、obsolete 提案 JDK-8363996 仍未解决；结构化并发第七预览（JEP 533）仍未转正，**JEP 543 已列入 JDK 28 清单转正**；**Value Objects JEP 401 已合入 mainline，列入 JDK 28 预览** |
 
 > 图示：Java 8 → 27 新特性演进时间线（主线 + 预览支线）
 

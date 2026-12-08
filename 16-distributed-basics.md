@@ -210,7 +210,7 @@ sequenceDiagram
 
 **Q6：Raft 和 ZAB 都能保证强一致，ZooKeeper 为什么还偶尔出现「读到旧数据」？**
 
-解答：ZK 的读请求**默认走 Follower 本地读**，不经过 Leader 也不走 Quorum——这是「线性一致读写」与「顺序一致读」的差别：Follower 可能落后。要线性一致读必须 sync 或读 Leader。**这暴露了通用教训：共识协议保证的是「写入的顺序与提交」，读路径的一致性要单独设计**（etcd 默认也允许这种模式，需要的话开 serializable 读）。
+解答：ZK 的读请求**默认走 Follower 本地读**，不经过 Leader 也不走 Quorum——这是「线性一致读写」与「顺序一致读」的差别：Follower 可能落后。要线性一致读必须 sync 或读 Leader。**这暴露了通用教训：共识协议保证的是「写入的顺序与提交」，读路径的一致性要单独设计**（etcd 默认就是线性一致读；若追求低延迟可显式开启 serializable（串行化）读，代价是可能读到旧值）。
 
 面试官追问：ZK 的 sync 和读 Leader 有什么区别？——答：sync 是让 Follower 追上 Leader 的最新提交（把 Leader 的已提交日志同步过来再读），读 Leader 是直接读 Leader 内存状态；两者都能拿到「已提交的最新值」，但 sync 多一次网络往返、Leader 压力更大（所有读都打 Leader）。**要点：线性一致读的代价是「读也要过 Leader 或做同步」，ZK 默认用 Follower 本地读换性能，牺牲的就是线性一致**。
 

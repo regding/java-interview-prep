@@ -91,7 +91,7 @@
 
 ## 2. Kubernetes 架构
 
-> 版本注记（2026-11 核实）：K8s 当前最新稳定版 **1.37**（2026-08-26 GA，补丁线 1.37.3；1.38 处于 beta、预计 2026-12 GA；维护窗口 1.37/1.36/1.35；约每季度一个 minor、每个 minor 维护约 14 个月）——本章架构原理（声明式 + 控制器 + 调谐循环）跨版本稳定，面试答版本答「1.37（2026-08）」即可体现跟进。
+> 版本注记（2026-12 核实）：K8s 当前最新稳定版 **1.37**（2026-08-26 GA，最新补丁 1.37.3 于 2026-11-25 发布）；下一 minor **1.38 已于 2026-12-03 切分支、发布 rc.0**（rc.1 计划 12-09，1.38.0 计划 2026-12-16 GA，尚未 GA）；维护窗口 1.37/1.36/1.35；发布节奏为**每年 3 个 minor（约 4 个月一个，2021 年 KEP-2572 起，非每季度一个）**、每个 minor 维护约 14 个月（约 12 个月支持 + 2 个月升级窗口）——本章架构原理（声明式 + 控制器 + 调谐循环）跨版本稳定，面试答版本答「1.37（2026-08，补丁 1.37.3）」即可体现跟进。
 
 ### 2.1 控制面与工作节点
 
@@ -212,7 +212,7 @@ flowchart TD
 
 - 发布策略对比：滚动更新（默认，新旧并存）、蓝绿（切 Service selector，一次性切换，成本双倍资源）、金丝雀（先放 5%~10% 流量验证再全量，结合 Istio/Argo Rollouts 做流量百分比）；
 - **优雅终止四步**：① 收到删除请求 → 从 EndpointSlice 摘除（新流量不再进入）→ ② preStop hook 执行（如 `sleep 5` 或通知注册中心下线）→ ③ 收到 SIGTERM → ④ 应用自行清理（关闭连接、刷盘）→ 宽限期（terminationGracePeriodSeconds，默认 30s）内未退出则 SIGKILL；
-- Java 应用专属：注册 `Runtime.addShutdownHook` 或 Spring 的 `@PreDestroy` 里关闭线程池/HTTP 连接池；**不要依赖 Spring Boot 2.3+ 自带的优雅停机（`server.shutdown=graceful`）就完事**——它只管接收新请求，K8s 侧的摘流量顺序（先 EndpointSlice 后 SIGTERM）才是关键。
+- Java 应用专属：注册 `Runtime.addShutdownHook` 或 Spring 的 `@PreDestroy` 里关闭线程池/HTTP 连接池；**别把 Spring Boot 2.3+ 自带的优雅停机（`server.shutdown=graceful`）当成全部**——它做的是「拒绝新请求 + 等待在途请求执行完」（等待上限由 `spring.lifecycle.timeout-per-shutdown-phase` 配置），K8s 侧仍要按「先摘 EndpointSlice、再 SIGTERM」的顺序配合，两侧缺一不可。
 
 ### 3.4 存储 PV/PVC
 
@@ -322,7 +322,7 @@ flowchart LR
 ```mermaid
 flowchart TD
     A["Action 触发 count"] --> B["构建 DAG 血缘图"]
-    B --> C{按宽依赖切分 Stage}
+    B --> C{"按宽依赖切分 Stage"}
     C -->|窄依赖 管道化| S1["Stage1 并行 Task"]
     C -->|宽依赖 shuffle| S2["Stage2 并行 Task"]
     C -->|宽依赖 shuffle| S3["Stage3 并行 Task"]
@@ -371,7 +371,7 @@ flowchart TD
 
 **Q13：Flink 的 exactly-once 是「绝对不丢不重」吗？怎么实现？**
 
-解答：不是玄学，是「**在状态和输出层面保证恰好一次**」的工程组合：① 输入侧：Kafka source 记录 offset 进状态；② 计算侧：Chandy-Lamport 分布式快照——source 注入 barrier，算子收到所有输入的 barrier 后做状态快照，checkpoint 完成即「状态一致性」达成；③ 输出侧：两阶段提交（Kafka sink 的 producer 事务）——checkpoint 完成时预提交，checkpoint 成功后真正提交，失败则回滚重放。**所以 exactly-once 的边界是「Flink 状态 + 支持事务的 sink（Kafka）」**：如果下游是普通数据库或 Redis，只能是「at-least-once + 下游幂等」的近似 exactly-once。面试加分：背压下的 barrier 对齐会产生「对齐等待」，新版本支持 unaligned checkpoint 牺牲一点一致性换吞吐。
+解答：不是玄学，是「**在状态和输出层面保证恰好一次**」的工程组合：① 输入侧：Kafka source 记录 offset 进状态；② 计算侧：Chandy-Lamport 分布式快照——source 注入 barrier，算子收到所有输入的 barrier 后做状态快照，checkpoint 完成即「状态一致性」达成；③ 输出侧：两阶段提交（Kafka sink 的 producer 事务）——checkpoint 完成时预提交，checkpoint 成功后真正提交，失败则回滚重放。**所以 exactly-once 的边界是「Flink 状态 + 支持事务的 sink（Kafka）」**：如果下游是普通数据库或 Redis，只能是「at-least-once + 下游幂等」的近似 exactly-once。面试加分：背压下的 barrier 对齐会产生「对齐等待」，Flink 1.11 起支持 unaligned checkpoint——把 in-flight 缓冲数据一并纳入快照、让 barrier 越过缓冲队列，**checkpoint 时长与当前吞吐解耦（一致性语义不变，不是牺牲一致性换吞吐）**；代价是状态体积与状态后端 I/O 增大，状态存储本身已是瓶颈时反而不该开。
 
 面试官追问：为什么说「Flink 的窗口计算用处理时间会不准」？——答：处理时间是「数据到达 Flink 的时刻」，受消费延迟/背压影响，同一批业务时间的数据可能落在不同窗口；事件时间 + watermark 才是业务语义正确的时间（如「过去 5 分钟的下单金额」按事件发生时间统计）。watermark 的生成策略（固定延迟/BoundedOutOfOrderness）要在「延迟容忍」与「结果及时性」之间权衡——watermark 太激进，乱序数据被丢进侧输出；太保守，结果迟迟不出。**要点：实时计算的正确性 = 事件时间 + watermark + 迟到数据兜底三件套**。
 

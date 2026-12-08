@@ -2,7 +2,7 @@
 [⬅️ 上一章](10-zookeeper.md) · [📖 返回目录](README.md) · [➡️ 下一章](12-dubbo-nginx.md)
 # 11 · Netty 原理与源码（资深向）
 
-> 适用对象：10+ 年经验的资深工程师 / 架构师候选人。Netty 面试的深度分水岭：能背「NIO + Reactor 模型」八个字（及格），还是能把「epoll 水平/边缘触发、EventLoop 无锁串行化、ByteBuf 引用计数与池化、LengthFieldBasedFrameDecoder 半包处理、水位背压」串成一条「一个 10 万连接的网关为什么能扛住」的推理链（优秀）。本章按这个标准写：IO 模型是地基、线程模型是骨架、ByteBuf 与拆包器是血肉、调优与 RPC 是落点——任何一个环节答不透，资深人设都立不住。**版本注记（2026-11 核实）**：**Netty 4.2 已 GA**（4.2.0.Final 2025-04-03，当前 4.2.21.Final）：默认分配器改为 **AdaptiveByteBufAllocator**（自称对多数负载更省内存、为虚拟线程设计，可切回 pooled）、新增 **MultiThreadIoEventLoopGroup**（EventLoopGroup 与传输解耦，IoHandler 注入）、**io_uring 传输 GA**（需 Java 9+）、endpoint/hostname 校验默认开启；4.1.x 仅收 bugfix（4.1.141.Final），官方建议尽早迁移；**5.x 从未复活**。
+> 适用对象：10+ 年经验的资深工程师 / 架构师候选人。Netty 面试的深度分水岭：能背「NIO + Reactor 模型」八个字（及格），还是能把「epoll 水平/边缘触发、EventLoop 无锁串行化、ByteBuf 引用计数与池化、LengthFieldBasedFrameDecoder 半包处理、水位背压」串成一条「一个 10 万连接的网关为什么能扛住」的推理链（优秀）。本章按这个标准写：IO 模型是地基、线程模型是骨架、ByteBuf 与拆包器是血肉、调优与 RPC 是落点——任何一个环节答不透，资深人设都立不住。**版本注记（2026-12 核实）**：**Netty 4.2 已 GA**（4.2.0.Final 2025-04-03；当前 4.2.22.Final，发布于 2026-12-08）：默认分配器改为 **AdaptiveByteBufAllocator**（自称对多数负载更省内存、为虚拟线程设计，可切回 pooled）、新增 **MultiThreadIoEventLoopGroup**（EventLoopGroup 与传输解耦，IoHandler 注入）、**io_uring 传输 GA**（需 Java 9+）、endpoint/hostname 校验默认开启；4.1.x 仅收 bugfix（4.1.142.Final，发布于 2026-12-08），官方建议尽早迁移；**5.x 从未复活**。
 > 🧭 初学者前置：01 章 §5 IO/NIO + 03 章线程模型；00 章 §5 实验 2 有助理解事件循环。
 
 **📌 本章速览：核心要点**
@@ -52,11 +52,11 @@
 | 数据结构 | fd_set 位图 | pollfd 链表 | 红黑树（注册表）+ 就绪链表 |
 | 连接数上限 | FD_SETSIZE=1024 | 无上限 | 无上限（受 fd 数限制） |
 | 就绪检测 | 每次全量遍历 fd，O(n) | 每次全量遍历，O(n) | 内核回调挂就绪链表，**O(1) 取就绪事件** |
-| fd 集合传递 | 每次调用**用户态↔内核态拷贝**全量 fd | 同 select | epoll_ctl 注册一次，**mmap 共享内存**避免拷贝 |
+| fd 集合传递 | 每次调用**用户态↔内核态拷贝**全量 fd | 同 select | epoll_ctl 注册一次（内核红黑树维护 interest 列表），epoll_wait 只返回就绪事件，避免全量 fd 反复拷贝/扫描 |
 | 触发模式 | 水平触发 | 水平触发 | **水平 LT / 边缘 ET 都可** |
 
 - **水平触发（LT）**：只要缓冲区还有数据，每次 select/epoll_wait 都会返回就绪；**边缘触发（ET）**：只有「从无到有」的边界才通知一次，之后不读就再也不通知——**ET 必须一次把数据读完，否则丢数据**；
-- 选型结论：**Java NIO 的 Selector 在 Linux 上是 LT 语义，Netty 默认 LT**——LT 的「没读完还会再通知」对「部分读」天然友好，配合 Netty 的循环读（read loop）直到读尽或水位为止；ET 的优势是事件更少（内核通知次数少），但编程模型更苛刻，Netty 的 Epoll 传输也保留 LT 默认；
+- 选型结论：**Java NIO 的 Selector 在 Linux 上是 LT 语义，Netty 的 Epoll 传输则默认 ET**——ET 的优势是事件更少（内核通知次数少），但编程模型苛刻：必须循环读到读尽（EAGAIN）或达到水位，否则丢事件；Netty 内置 read loop（循环读到读尽/水位才停）正是为了兜住 ET。LT 则「没读完还会再通知」，对「部分读」天然友好。
 - epoll 的三个系统调用：`epoll_create`（建表）、`epoll_ctl`（增删改关注事件）、`epoll_wait`（等就绪）——面试能说出这三个调用 + 红黑树/就绪链表，就是源码级理解。
 
 ### 1.4 零拷贝：减少「数据在内存间搬来搬去」
@@ -96,9 +96,9 @@ flowchart LR
 
 **Q2：epoll 相比 select 强在哪？水平触发和边缘触发怎么选？**
 
-解答：三点：1) **无 fd 上限**（select 的 fd_set 是 1024 位图）；2) **O(1) 就绪获取**——内核在 fd 就绪时回调挂入就绪链表，epoll_wait 直接取链表，而 select/poll 每次全量扫描 O(n)；3) **免拷贝**——epoll_ctl 注册后内核维护红黑树，事件通过 mmap 共享内存返回，select 每次调用都要把 fd 集合拷进拷出。LT vs ET：LT 是「有数据就报」，ET 是「边界变化才报一次」；ET 必须一次读完否则丢数据，编程苛刻；**Netty 默认 LT**，靠 read loop 在读尽或达到水位前循环读，简单且不易丢数据。
+解答：三点：1) **无 fd 上限**（select 的 fd_set 是 1024 位图）；2) **O(1) 就绪获取**——内核在 fd 就绪时回调挂入就绪链表，epoll_wait 直接取链表，而 select/poll 每次全量扫描 O(n)；3) **注册一次、只取就绪**——epoll_ctl 注册后内核维护红黑树 interest 列表，epoll_wait 只把就绪事件复制到用户态缓冲区（并无「mmap 共享内存」之说），省掉 select/poll 每次全量 fd 的拷贝与扫描。LT vs ET：LT 是「有数据就报」，ET 是「边界变化才报一次」；ET 必须一次读完否则丢数据，编程苛刻；**Netty 的 Epoll 传输默认 ET**，靠内置 read loop 循环读到读尽/达到水位，否则会丢事件。
 
-面试官追问：ET 模式下读到一半怎么办？——答：ET 只通知一次，如果没读完，数据会一直留在内核缓冲区且不再通知，必须靠「读尽」或「读到 EAGAIN」来保证；所以 ET 的正确姿势是循环 read 直到返回 EAGAIN，这要求**读逻辑必须非阻塞且完整**——Netty 选择 LT 正是为了规避这个复杂度。
+面试官追问：ET 模式下读到一半怎么办？——答：ET 只通知一次，如果没读完，数据会一直留在内核缓冲区且不再通知，必须靠「读尽」或「读到 EAGAIN」来保证；所以 ET 的正确姿势是循环 read 直到返回 EAGAIN，这要求**读逻辑必须非阻塞且完整**——Netty 的 Epoll 传输虽是 ET，但把「读尽才停」内化成 read loop，用框架代码把这个复杂度兜住了。
 
 **Q3：零拷贝在 Netty 里怎么用？哪些场景用不上？**
 
@@ -134,7 +134,7 @@ flowchart TD
         B1["EventLoop-1<br/>selector 只监听 OP_ACCEPT"]
         B2[EventLoop-2]
     end
-    B1 -->|accept 取出 NioSocketChannel| R{轮询选择 Worker}
+    B1 -->|accept 取出 NioSocketChannel| R{"轮询选择 Worker"}
     B2 --> R
     R -->|register| W1
     R -->|register| W2
@@ -186,13 +186,13 @@ flowchart TD
 ```mermaid
 flowchart TD
     A["NioEventLoop.run 进入死循环"] --> B["selector.select<br/>阻塞等待, 超时取最近定时任务时间"]
-    B --> C{有 IO 事件 / 任务 / 定时器?}
+    B --> C{"有 IO 事件 / 任务 / 定时器?"}
     C -->|IO 事件| D["processSelectedKeys<br/>OP_ACCEPT→OP_READ→OP_WRITE<br/>逐个处理 selectedKeys"]
     C -->|普通任务| E["runAllTasks<br/>执行 taskQueue 中跨线程提交的任务<br/>受 ioRatio 时间预算约束"]
     C -->|定时任务| F["处理 scheduledTaskQueue<br/>如 IdleStateHandler 超时检测"]
     D --> G["读事件 → ByteBuf 累积 →<br/>触发 ChannelPipeline 入站传播"]
     G --> H["Handler 处理 / 业务线程池异步化"]
-    E --> I{任务执行超时?}
+    E --> I{"任务执行超时?"}
     I -->|是| J["记录 warn 日志<br/>防止任务饿死 IO 事件"]
     I -->|否| B
     F --> B
@@ -265,7 +265,7 @@ copy()          → 独立内存, 互不影响
 
 ### 4.3 内存分配器：jemalloc 思想的池化
 
-- `PooledByteBufAllocator`（默认）vs `UnpooledByteBufAllocator`：前者池化复用，后者每次 new；
+- `PooledByteBufAllocator`（**4.1 默认**；4.2 默认已换成 **AdaptiveByteBufAllocator**，要回到池化需显式配置/切换）vs `UnpooledByteBufAllocator`：前者池化复用，后者每次 new；
 - 池化结构（仿 jemalloc）：**Arena**（默认 2×CPU 个，每个 arena 一把锁，减少竞争）→ **Chunk**（默认 16MB 大块）→ **Page**（8KB）→ **Subpage**（16B~8KB 的小对象池）；
 - 分配策略：大对象（>8KB 或 >chunk 阈值）直接分配 chunk；小对象走 subpage 池；**同线程优先分配本线程 arena 的缓存（ThreadLocal cache）**，无锁命中率高；
 - **DirectBuffer vs HeapBuffer**：Direct 堆外内存，省去「堆内 → 堆外」的 socket 写拷贝，但分配/回收成本高（必须池化）；Heap 便宜但 IO 前要拷到 Direct；
@@ -387,7 +387,7 @@ sequenceDiagram
 - 线程数：boss 1~2；worker 按「连接数/千 + 事件类型」压测定，经验 2×CPU 起步；**业务线程池单独评估**（拒绝策略、队列、线程名必须有意义，方便排查）；
 - 内存：worker 线程数 × 每连接读写缓冲（默认 64KB 读 + 写水位）就是基础内存预算——10 万连接 ≈ 10 万 × 几十 KB ≈ 数 GB 级别，**连接数上量级前先算内存账**；
 - 堆外：`-XX:MaxDirectMemorySize` 明确设置，配合 leak detection；GC 选型：低延迟用 ZGC/G1；
-- 其他：`ALLOCATOR` 默认池化；大文件用 FileRegion（sendfile）；SSL 用 `SslContext` 的 OpenSSL 实现（比 JDK 快数倍，但要注意 native 库部署）。
+- 其他：`ALLOCATOR`（4.1 默认池化；4.2 默认 AdaptiveByteBufAllocator，需显式切回 Pooled）；大文件用 FileRegion（sendfile）；SSL 用 `SslContext` 的 OpenSSL 实现（比 JDK 快数倍，但要注意 native 库部署）。
 
 ### 本节高频面试题
 
@@ -436,10 +436,10 @@ sequenceDiagram
 flowchart TD
     A["客户端发起调用"] --> B["生成 requestId, 注册 Promise"]
     B --> C["序列化 + 编码 → writeAndFlush"]
-    C --> D{超时定时器 3s}
+    C --> D{"超时定时器 3s"}
     D -->|超时| E["清理 requestId, 触发重试判断"]
     D -->|正常| F["收到响应 → 按 requestId 唤醒"]
-    E --> G{重试次数 < 3 且幂等?}
+    E --> G{"重试次数 < 3 且幂等?"}
     G -->|是| B
     G -->|否| H["抛出 RPC 异常 / 触发熔断"]
     F --> I["反序列化 → 返回业务结果"]
@@ -461,7 +461,7 @@ flowchart TD
 
 ## 考点速查表
 
-> 本章一句话收尾：**Netty = 「事件驱动 + 无锁串行化 + 池化内存」的异步网络框架；IO 模型选 epoll（LT）、线程模型守「一连接一 EventLoop」、内存守引用计数、协议守长度字段拆包、高并发守背压——五条线串起来，就是资深与背 API 的分界线。**
+> 本章一句话收尾：**Netty = 「事件驱动 + 无锁串行化 + 池化内存」的异步网络框架；IO 模型选 epoll（Java NIO Selector 是 LT，Netty 原生 epoll 是 ET + read loop）、线程模型守「一连接一 EventLoop」、内存守引用计数、协议守长度字段拆包、高并发守背压——五条线串起来，就是资深与背 API 的分界线。**
 >
 > 快速记忆口诀：一个 EventLoop 一个线程一个 Selector；跨线程操作走 execute；handler 阻塞 = 全线程陪葬；ByteBuf 谁最后持有谁 release；拆包器无脑 LengthField；写缓冲过水位要背压。
 >
@@ -470,8 +470,8 @@ flowchart TD
 | 考点 | 一句话要点 |
 |---|---|
 | BIO→NIO | 从「线程等 IO」到「线程等事件」；Selector 一线程管 N 连接 |
-| select/poll/epoll | epoll：红黑树+就绪链表 O(1)、mmap 免拷贝、无上限；三个调用 create/ctl/wait |
-| LT vs ET | LT 有数据就报（Netty 默认）；ET 只报边界，必须一次读完 |
+| select/poll/epoll | epoll：红黑树 interest 列表 + 就绪链表（fd 就绪回调入链，O(1) 取事件，无 mmap 共享内存之说）、无 fd 上限；三个调用 create/ctl/wait |
+| LT vs ET | LT「有数据就报」（Java NIO Selector 在 Linux 上即 LT）；**Netty 原生 Epoll 传输默认 ET**，只报边界、必须一次读完（Netty 用 read loop 兜住） |
 | 零拷贝 | mmap→sendfile→DMA gather；Netty 用 FileRegion/slice/CompositeByteBuf |
 | Reactor 演进 | 单线程→多线程（IO/业务分离）→主从（accept 与读写分离） |
 | 主从实现 | BossGroup(accept) + WorkerGroup(读写)；线程数默认 2×CPU |
@@ -483,7 +483,7 @@ flowchart TD
 | Pipeline | 双向链表；入站 head→tail、出站 tail→head；解码靠前编码靠后 |
 | ByteBuf | reader/writerIndex；refCnt 引用计数；slice/duplicate 零拷贝视图 |
 | 泄漏检测 | -Dio.netty.leakDetection.level；LEAK 日志=没 release |
-| 内存池 | Arena→Chunk(16MB)→Page(8KB)→Subpage；Direct 堆外必须池化 |
+| 内存池 | 4.1 默认 Pooled：Arena→Chunk(16MB)→Page(8KB)→Subpage；4.2 默认 Adaptive、可切回；Direct 堆外建议池化 |
 | 粘包拆包 | TCP 流式无边界；累积缓冲+帧判定；四类拆包器 |
 | LengthField | 六参数：maxFrameLength/offset/length/lengthAdjustment/initialBytesToStrip/failFast |
 | 自定义协议 | 魔数+版本+类型+序列化+requestId+长度+payload；长度字段靠前 |

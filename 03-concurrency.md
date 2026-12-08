@@ -124,7 +124,7 @@ class Singleton {
 - **轻量级锁**：假设「锁竞争不激烈」，CAS 抢不到就**自适应自旋**（JDK 6 默认开），自旋失败才膨胀；
 - **重量级锁**：ObjectMonitor + park/unpark，线程真正阻塞，涉及用户态/内核态切换。
 
-**JDK 15（JEP 374）默认禁用并废弃偏向锁**：原因——1) 现代应用线程池场景下「单线程反复获取同一把锁」很少见，收益有限；2) 撤销偏向锁需要安全点 STW，撤销风暴反而制造停顿；3) 与 JIT 优化（如锁消除）冲突，维护成本高。**JDK 18 起彻底移除偏向锁实现**（JDK-8285835 删除 `UseBiasedLocking` 选项及全部相关代码）——所以现代 JDK 里关注「无锁 → 轻量 → 重量」即可，面试若被问到偏向锁，要能说明「它已在 JDK 18 被移除，是历史概念」。
+**JDK 15（JEP 374）默认禁用并废弃偏向锁**：原因——1) 现代应用线程池场景下「单线程反复获取同一把锁」很少见，收益有限；2) 撤销偏向锁需要安全点 STW，撤销风暴反而制造停顿；3) 与 JIT 优化（如锁消除）冲突，维护成本高。**JDK 18 起彻底移除偏向锁实现**（JDK-8256425「Obsolete Biased Locking in JDK 18」删除 `UseBiasedLocking` 选项及全部相关代码）——所以现代 JDK 里关注「无锁 → 轻量 → 重量」即可，面试若被问到偏向锁，要能说明「它已在 JDK 18 被移除，是历史概念」。
 
 > 图示：synchronized 锁升级状态机
 
@@ -384,7 +384,7 @@ JDK 7 用**分段锁**（Segment 数组，每段一把锁，默认 16 段）；J
 
 **Q1：ConcurrentHashMap 为什么 JDK 8 放弃分段锁？**
 
-解答：四个理由：1) **锁粒度**：分段锁粒度是「一段」（含多个桶），锁桶头是「一个桶」，并发度更高；2) **内存**：Segment 继承 ReentrantLock，每段一个锁对象 + 数组，内存开销大；3) **退化防御**：JDK 8 引入红黑树，hash 冲突严重时链表 O(n) 退化为树 O(log n)，分段锁方案没有；4) **实现简化**：CAS + synchronized 组合（空桶 CAS 无锁、非空锁桶头）代码路径更清晰。面试加分：JDK 8 的 get 完全无锁（volatile 读），JDK 7 的 get 也要过 Segment 锁——读路径差异是性能提升的另一来源。
+解答：四个理由：1) **锁粒度**：分段锁粒度是「一段」（含多个桶），锁桶头是「一个桶」，并发度更高；2) **内存**：Segment 继承 ReentrantLock，每段一个锁对象 + 数组，内存开销大；3) **退化防御**：JDK 8 引入红黑树，hash 冲突严重时链表 O(n) 退化为树 O(log n)，分段锁方案没有；4) **实现简化**：CAS + synchronized 组合（空桶 CAS 无锁、非空锁桶头）代码路径更清晰。面试加分：**JDK 7 的 get 本身就已无锁**——官方 javadoc 明确「retrieval operations do not entail locking」，Segment.get 靠 volatile/unsafe 读 HashEntry.value/next 完成；1.8 真正的变化是去掉 Segment、锁粒度从「一段」降到「一个桶」，读路径差异不能算作 1.7→1.8 的性能提升来源。
 
 **追问**：为什么链表长度 ≥8 且数组长度 ≥64 才树化？——8 是泊松分布经验值：随机 hash 下链表长度到 8 的概率极低（约 0.00000006，即亿分之六），达到 8 说明 hash 分布出问题（如 key 的 hashCode 低劣），此时树化防退化；数组 <64 时优先扩容（扩容能重新散列，可能直接解决冲突，比树化便宜）。退化为链表阈值 6 留了 2 的缓冲，避免树/链表在临界点反复横跳。
 
@@ -437,16 +437,16 @@ execute(task):
 
 ```mermaid
 flowchart TD
-    Start[execute task] --> C1{workerCount 小于<br/>corePoolSize?}
+    Start[execute task] --> C1{"workerCount 小于<br/>corePoolSize?"}
     C1 -- 是 --> Add1["addWorker task true<br/>创建核心线程执行"]
-    C1 -- 否 --> C2{线程池 RUNNING<br/>且 workQueue.offer 成功?}
+    C1 -- 否 --> C2{"线程池 RUNNING<br/>且 workQueue.offer 成功?"}
     Add1 --> Done["任务被 worker 执行<br/>runWorker 循环 getTask"]
-    C2 -- 是 --> C3{二次检查<br/>线程池已停止?}
+    C2 -- 是 --> C3{"二次检查<br/>线程池已停止?"}
     C3 -- 是 --> Remove["移除任务<br/>reject 拒绝策略"]
-    C3 -- 否 --> C4{workerCount 为 0?<br/>核心线程已被回收}
+    C3 -- 否 --> C4{"workerCount 为 0?<br/>核心线程已被回收"}
     C4 -- 是 --> AddEmpty["addWorker null<br/>补空任务 worker 兜底"]
     C4 -- 否 --> Done
-    C2 -- 否 队列满 --> Add2{addWorker task false<br/>扩到 maximumPoolSize 成功?}
+    C2 -- 否 队列满 --> Add2{"addWorker task false<br/>扩到 maximumPoolSize 成功?"}
     Add2 -- 是 --> Done
     Add2 -- 否 --> Reject["reject 拒绝策略<br/>Abort / CallerRuns<br/>Discard / DiscardOldest"]
     Remove --> Reject
@@ -542,11 +542,11 @@ flowchart TD
 ```mermaid
 flowchart TD
     Start["疑似死锁/系统卡死"] --> Step1["jstack pid 输出线程 dump"]
-    Step1 --> Q1{日志含 deadlock 关键字?<br/>Found one Java-level deadlock}
+    Step1 --> Q1{"日志含 deadlock 关键字?<br/>Found one Java-level deadlock"}
     Q1 -- 是 --> Found["JVM 直接给出循环等待链<br/>涉及线程与锁引用链<br/>按链定位代码修复"]
-    Q1 -- 否 --> Q2{大量 BLOCKED 线程?}
+    Q1 -- 否 --> Q2{"大量 BLOCKED 线程?"}
     Q2 -- 是 --> Step2["看 waiting to lock 与 owner 线程栈<br/>画 线程-锁 依赖图找环<br/>arthas thread -b 辅助"]
-    Step2 --> Q3{存在循环等待环?}
+    Step2 --> Q3{"存在循环等待环?"}
     Q3 -- 是 --> Found
     Q3 -- 否 --> Other["活锁 / 线程池耗尽<br/>分布式锁未释放<br/>锁内远程调用超时"]
     Q2 -- 否 --> Other
@@ -585,7 +585,7 @@ flowchart TD
 | happens-before | 程序序/管程锁/volatile/start/join/中断/传递性 |
 | DCL 单例 | 必须 volatile 防构造重排发布，JDK5+ 语义修复 |
 | wait/notify | 必须在 synchronized 内；while 循环防虚假唤醒 |
-| 锁升级 | 轻量(CAS+自旋)→重量(Monitor)；偏向锁 15 废弃/18 移除(JDK-8285835) |
+| 锁升级 | 轻量(CAS+自旋)→重量(Monitor)；偏向锁 15 废弃/18 移除(JDK-8256425) |
 | 锁消除/粗化 | JIT 层优化：逃逸分析消锁、相邻加锁合并 |
 | volatile | 可见性+有序性，不保证原子性，x86 用 lock 前缀 |
 | CAS | 硬件 cmpxchg；ABA 用 AtomicStampedReference |

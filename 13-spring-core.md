@@ -5,6 +5,8 @@
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章不讲 API 用法，只回答三个问题：IoC 容器是怎么把 Bean 造出来、织进去、再销毁的；AOP 代理是什么时候、由谁、按什么规则创建的；@Transactional 为什么有时"失效"。面试落点永远是「源码路径 + 设计权衡 + 失效场景」。
 > 🧭 初学者前置：先读 [00 章 §2.3](00-prerequisite.md)（注解与反射是什么）与 §2.6（Maven），否则 Bean/IoC/AOP 这些词没有着落。
 
+> 🔎 **版本注记（2026-12 核对）**：本章以 Framework 6.x 语义讲解源码，**Framework 7（Boot 4 底座）对本章考点的影响**：① **基线升到 JDK 17（官方推荐 JDK 25）+ Jakarta EE 11**（Servlet 6.1 / JPA 3.2 / Bean Validation 3.1），`javax.annotation`、`javax.inject`（`@PostConstruct`、`@Inject` 等）不再支持、必须换 `jakarta.*`——Bean 生命周期注解写法受影响，但**生命周期顺序、代理创建时机、三级缓存、事务传播与回调时序这些源码主线在 7.x 语义不变**；② **空安全改用 JSpecify**：JSR-305 语义的 `@Nullable` 系列弃用，全库标注迁到 `org.jspecify.annotations`（细化到数组/泛型参数），影响的是 API 契约与空安全类考点；③ **重试与并发限制归核**：`org.springframework.core.retry`（RetryTemplate/RetryPolicy，位于 spring-core）+ spring-context 的 `@Retryable`/`@ConcurrencyLimit`，由 `@EnableResilientMethods` 开启、取代独立的 Spring Retry——仍然是「注解 + 代理」这套 AOP 模型，但重试/限流类面试题有了官方落点；④ 变化在边缘不在核心：`spring-jcl` 移除（改用 Apache Commons Logging 1.3）、`trailingSlashMatch` 等路径映射选项移除、`HttpHeaders` 不再继承 `MultiValueMap`、SpEL 默认 `maxOperations=10000`（7.0.8 起）。来源：Spring Framework 7.0 Release Notes 与 docs.spring.io 的 7.0 reference。
+
 > 💡 **为什么会有 Spring？（30 秒历史课）**2000 年前后 Java 企业开发的主流是 EJB：写一个业务类要实现一堆框架接口、继承指定父类、部署到重量级容器才能测试——「我的代码」和「框架的代码」搅在一起，单元测试要起整个容器。Spring 的答案就两条：① **IoC**——对象不由你自己 `new`、由容器统一制造和装配，你的类保持纯 POJO（不依赖任何框架接口）；② **AOP**——事务、日志这类横切逻辑用动态代理在运行时「织」进你的类，业务代码一行不沾。理解了这两条动机，后面所有源码设计都顺理成章：容器怎么造对象（§1-2）、代理怎么生成（§4）、事务为什么依赖代理才生效（§5）。
 
 **📌 本章速览：核心要点**
@@ -368,15 +370,15 @@ AbstractAutoProxyCreator（SmartInstantiationAwareBeanPostProcessor）
 
 **Q9：多个切面的执行顺序怎么控制？同一切面内五种通知的执行顺序？**
 
-解答：切面间用 @Order（值越小越先执行）；执行规则：@Around/@Before 按 order 升序（先声明的先执行），@After/@AfterReturning/@AfterThrowing 按 order 降序（后置逆序，形成对称洋葱）。同一切面内：@Around 前半 → @Before → 目标方法 → @Around 后半 → @AfterReturning（正常）或 @AfterThrowing（异常）→ @After（finally）。工程经验：事务切面默认 order 极低（几乎最外层），业务切面若要在事务内执行需显式调 order。
+解答：切面间用 @Order（值越小越先执行）；执行规则：@Around/@Before 按 order 升序（先声明的先执行），@After/@AfterReturning/@AfterThrowing 按 order 降序（后置逆序，形成对称洋葱）。同一切面内：@Around 前半 → @Before → 目标方法 → @Around 后半 → @AfterReturning（正常）或 @AfterThrowing（异常）→ @After（finally）。工程经验：事务 Advisor 默认 `Ordered.LOWEST_PRECEDENCE`（order 值最大）= **最内层**，业务切面默认排在它外面；想让事务包住业务切面，必须显式调 order（`@EnableTransactionManagement(order=...)` 调小事务 order，或给业务切面更大的 order 值）。
 
 面试官追问：@AfterThrowing 和 @After 同时存在，异常时都执行吗？——答：都执行，@AfterThrowing 先、@After 最后（类似 finally）。注意 @AfterThrowing 里不能再抛异常，否则覆盖原始异常；@Around 里 catch 后不 rethrow，@AfterThrowing 不会触发（异常被吞），事务同样感知不到——这是"try/catch 吞异常导致事务失效"的 AOP 侧解释。
 
-**Q17：@Configuration 类为什么默认要 CGLIB 增强？proxyBeanMethods=false 是什么？**
+**Q10：@Configuration 类为什么默认要 CGLIB 增强？proxyBeanMethods=false 是什么？**
 
 解答：@Configuration 默认 full 模式（proxyBeanMethods=true）：类被 CGLIB 增强成子类，@Bean 方法被拦截——**同一个 @Bean 方法多次调用返回容器里的同一个单例**，@Bean 方法内部直接调用其他 @Bean 方法也不会 new 出新对象（方法内调用走容器查找）。lite 模式（proxyBeanMethods=false，如 @Component 类里定义 @Bean）：不增强，方法调用就是普通方法，适合 @Bean 方法互不引用的场景，省 CGLIB 生成开销。坑：full 模式下 @Bean 方法被拦截器包裹，this 内部调用也走容器；static @Bean 方法不受影响。面试话术：**full/lite 是"单例语义"与"启动开销"的权衡，Boot 3.x AOT 场景 lite 更友好**。
 
-**Q10：自调用导致切面失效，有哪些解法？各自的坑？**
+**Q11：自调用导致切面失效，有哪些解法？各自的坑？**
 
 解答：见 4.3 表。面试升华：**自调用失效的本质是"代理模式的对象身份分裂"**——容器里只有一个代理，但类内部 this 指向被包裹的目标。最推荐拆类（把可切面的方法放进独立 Bean）；注入自身注意与构造器循环依赖冲突（用字段注入或 @Lazy）；AopContext.currentProxy 要 exposeProxy=true 且必须处于代理调用栈内（子线程里拿不到）。
 
@@ -397,7 +399,7 @@ AbstractAutoProxyCreator（SmartInstantiationAwareBeanPostProcessor）
         按传播行为决定：加入现有事务 / 新建 / 挂起当前（TransactionSynchronizationManager 维护
         ThreadLocal 上的事务资源：connectionHolder、synchronizations、当前事务状态）
     → 执行目标方法（invocation.proceed()）
-    → 正常返回 → commit()（先触发 afterCommit 同步回调，再提交）
+    → 正常返回 → commit()（先 doCommit 提交，再触发 afterCommit/afterCompletion 同步回调；提交前触发的是 beforeCommit）
     → 抛出异常 → completeTransactionAfterThrowing()：
         回滚判定：异常 ∈ RuntimeException/Error → rollback
                   异常为 checked 且未配置 rollbackFor → 不回滚，正常提交（经典陷阱！）
@@ -421,10 +423,10 @@ flowchart TD
     E3 --> F
     E4 --> F
     F --> G["执行目标方法 invocation.proceed"]
-    G --> H{是否抛出异常?}
-    H -- 否 --> I["commit 提交<br/>先触发 afterCommit 同步回调"]
+    G --> H{"是否抛出异常?"}
+    H -- 否 --> I["commit 提交<br/>doCommit 后才触发 afterCommit 回调"]
     H -- 是 --> J[completeTransactionAfterThrowing]
-    J --> K{异常类型判断}
+    J --> K{"异常类型判断"}
     K -- RuntimeException / Error --> L["rollback 回滚"]
     K -- checked 异常且未配 rollbackFor --> M["不回滚 正常提交 经典陷阱"]
     I --> N["清理 ThreadLocal 事务资源"]
@@ -464,33 +466,33 @@ flowchart TD
 
 ### 5.4 事务与 AOP 的关系
 
-- @Transactional 的底层就是 AOP：**一个 Advisor + 一个 MethodInterceptor**，和业务切面在同一个拦截器链里执行，顺序由 order 决定（事务默认极低优先级≈最外层，可用 `@EnableTransactionManagement(order=...)` 调整）；
+- @Transactional 的底层就是 AOP：**一个 Advisor + 一个 MethodInterceptor**，和业务切面在同一个拦截器链里执行，顺序由 order 决定（order 数值越小越外层；事务 Advisor 默认 `LOWEST_PRECEDENCE` = **最内层**，要用 `@EnableTransactionManagement(order=...)` 调小 order 才能放到外层）；
 - 所以 AOP 的所有失效场景（自调用、非 public、final 类）对事务**完全同样适用**——「事务失效」本质上就是「AOP 失效」的特例；
 - 编程式事务（TransactionTemplate）绕过代理直接操作 TransactionManager，是自调用/复杂流程场景的兜底方案。
 
 ### 本节高频面试题
 
-**Q11：@Transactional 从方法进入到提交回滚，源码层面发生了什么？**
+**Q12：@Transactional 从方法进入到提交回滚，源码层面发生了什么？**
 
-解答：按 5.1 链路讲：代理拦截 → TransactionInterceptor.invoke → 解析注解属性 → getTransaction（传播行为 + ThreadLocal 事务资源管理）→ proceed → commit/rollback（回滚判定规则）→ 清理资源。加分点：① TransactionSynchronizationManager 是 ThreadLocal 上的事务上下文容器（connection、synchronizations、isActualTransactionActive）；② 提交前先执行 afterCommit 同步器——这正是 @TransactionalEventListener 的实现基础；③ 事务管理器拿到的是"绑定的连接"，不是每次新拿——所以一个事务内多次 DAO 调用共用一个 Connection。
+解答：按 5.1 链路讲：代理拦截 → TransactionInterceptor.invoke → 解析注解属性 → getTransaction（传播行为 + ThreadLocal 事务资源管理）→ proceed → commit/rollback（回滚判定规则）→ 清理资源。加分点：① TransactionSynchronizationManager 是 ThreadLocal 上的事务上下文容器（connection、synchronizations、isActualTransactionActive）；② doCommit 提交之后才触发 afterCommit/afterCompletion 同步回调（提交前触发的是 beforeCommit）——这正是 @TransactionalEventListener 默认 AFTER_COMMIT 的实现基础；③ 事务管理器拿到的是"绑定的连接"，不是每次新拿——所以一个事务内多次 DAO 调用共用一个 Connection。
 
 面试官追问：为什么说"事务和连接是绑定的，不是每次操作拿新连接"？——答：DataSourceUtils.getConnection 会先查 TransactionSynchronizationManager 里是否已有绑定的 ConnectionHolder，有就直接复用，没有才从连接池取并绑定。这是事务内多条 SQL 共享同一连接、同一隔离级别、能整体提交回滚的根本原因。
 
-**Q12：REQUIRES_NEW 和 NESTED 有什么区别？各自用在什么场景？**
+**Q13：REQUIRES_NEW 和 NESTED 有什么区别？各自用在什么场景？**
 
 解答：见 5.2 表。一句话：REQUIRES_NEW 是"分账"（内层独立提交回滚，外层回滚不了内层已提交的部分），NESTED 是"同一账本打标记"（保存点，内层可局部回滚，外层回滚连内层一起）。典型场景：REQUIRES_NEW 用于审计/消息发送（主事务失败也不影响）；NESTED 用于批量导入（一条失败回滚到该条保存点，其余继续）。NESTED 失效时会退化为 REQUIRED（Spring 行为），面试可提。
 
-**Q13：事务失效的八大场景，说全并归类。**
+**Q14：事务失效的八大场景，说全并归类。**
 
 解答：按 5.3 表说全。归类升华：①-⑤ 是「没走代理」家族（非 public/自调用/未托管/接口注解丢失）；③④ 是「异常没冒泡或类型不对」家族；⑥⑦⑧ 是「环境不支持」家族（引擎、线程、数据源）。面试话术：**失效排查三板斧——代理有没有？异常出没出？事务开没开？**
 
-**Q14：为什么 Spring 默认只回滚 RuntimeException 和 Error，不滚 checked 异常？**
+**Q15：为什么 Spring 默认只回滚 RuntimeException 和 Error，不滚 checked 异常？**
 
 解答：设计决策：checked 异常在 Java 语义里是"业务可预期的分支"（如余额不足），通常需要人工处理或补偿，Spring 选择"默认提交，由开发者显式 rollbackFor=Exception.class 声明要回滚"；RuntimeException 是"不可预期/程序缺陷"，默认回滚。工程建议：业务异常统一继承 RuntimeException（或统一 rollbackFor），并在 catch 里 rethrow——**不要为了凑 rollbackFor 而把 checked 异常包成 RuntimeException 后又吞掉**。
 
 面试官追问：catch 住异常后想回滚怎么办？——答：① `TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()`（标记回滚，方法正常返回也会滚）；② 重新抛出。注意 setRollbackOnly 只标记当前事务，若传播行为是 REQUIRED 加入外层事务，会把**外层也标记回滚**——这就是"内层异常被吞但外层莫名回滚"的经典事故根因。
 
-**Q18：多数据源下 @Transactional 为什么"失效"？怎么正确配置？**
+**Q16：多数据源下 @Transactional 为什么"失效"？怎么正确配置？**
 
 解答：@Transactional 默认按类型找唯一的 PlatformTransactionManager——多数据源时若只有一个 DataSourceTransactionManager，它绑定的是"自己数据源"的连接，而 DAO 可能用的是另一个数据源 → **事务管不到目标库的写入**，表现为"事务失效"。正确姿势：每个数据源配自己的事务管理器（@Bean(name="xxxTxManager")），@Transactional(transactionManager="xxxTxManager") 显式指定；动态数据源（AbstractRoutingDataSource）场景，事务管理器要包在路由外层，且**事务开启后数据源不能再切换**（连接已绑定，切换了 SQL 也走旧连接）。面试升华：**事务失效排查第一问永远是"这个事务管的是哪条连接"**。
 
@@ -528,13 +530,13 @@ publishEvent(ApplicationEvent)
 
 ### 本节高频面试题
 
-**Q15：Spring 事件默认是同步还是异步？@TransactionalEventListener 的原理是什么？**
+**Q17：Spring 事件默认是同步还是异步？@TransactionalEventListener 的原理是什么？**
 
 解答：默认同步（SimpleApplicationEventMulticaster 顺序调用，异常上抛）；异步需 @Async。@TransactionalEventListener 原理：监听器在事务开始时把自己注册为 TransactionSynchronization（存进 TransactionSynchronizationManager 的 ThreadLocal），事务提交/回滚时由事务管理器回调对应方法（afterCommit/afterRollback/afterCompletion）——所以它**必须在事务内**才生效（fallbackExecution=false 时无事务直接不执行）。典型坑：事务提交后事件处理里查库，查不到刚提交的数据——那是"提交后才执行但用了不同连接/读到旧快照"的问题（隔离级别/连接复用），面试常考。
 
 面试官追问：为什么监听器里抛异常会导致发布者方法失败？怎么避免？——答：同步调用链上，监听器异常沿 publishEvent 抛回发布者。避免：监听器内部 try/catch；或 multicast.setErrorHandler；或事件方法加 @Async。事件风暴（一个事件触发一串事件）也要靠异步 + 消息队列治理。
 
-**Q16：Spring 里模板方法模式和策略模式各举三个例子？**
+**Q18：Spring 里模板方法模式和策略模式各举三个例子？**
 
 解答：模板方法：① refresh()（onRefresh/refreshBeanFactory 钩子）；② JdbcTemplate（execute 骨架固定，回调传入 SQL 逻辑）；③ RestTemplate（doExecute 骨架，ResponseExtractor 变化）。策略：① 事务管理器（DataSourceTransactionManager/JtaTransactionManager 等按需选）；② 资源加载（Resource 体系：ClassPathResource/UrlResource/FileSystemResource）；③ 依赖解析（AutowireCandidateResolver 多实现）。加分：指出两者常组合出现——模板方法负责骨架，策略负责"变化点"（JdbcTemplate + StatementCallback 就是模板+策略的组合）。
 

@@ -136,7 +136,7 @@ flowchart TD
 | 方案 | 优点 | 缺点 | 适用 |
 |---|---|---|---|
 | 关系型 DB（PostgreSQL） | 成熟、事务支持、JSON 列存事件 | 查询性能一般、大事件流慢 | 中小规模、已有 PG 基础设施 |
-| KurrentDB（原 EventStoreDB） | 专为 ES 设计、内置投影、Catch-up Subscription（v26.1.2） | 学习成本、社区较小 | 大规模 ES 系统 |
+| KurrentDB（原 EventStoreDB） | 专为 ES 设计、内置投影、Catch-up Subscription（26.x 稳定线，当前 v26.2.3） | 学习成本、社区较小 | 大规模 ES 系统 |
 | Kafka | 高吞吐、天然 append-only、保留策略灵活 | 不支持按聚合 ID 随机读、无原生快照 | 事件中转/分发层 |
 | MongoDB | 灵活 schema、分片支持 | 无原生事件语义 | 快速原型 |
 
@@ -289,7 +289,7 @@ sequenceDiagram
 ```mermaid
 flowchart TD
     A["业务操作"] --> B["写业务表"]
-    B --> C{发 MQ 消息}
+    B --> C{"发 MQ 消息"}
     C -->|成功| D["完成"]
     C -->|失败| E["事件丢失!"]
     B -.->|原子操作| F["写 Outbox 表"]
@@ -366,7 +366,7 @@ flowchart LR
 | 数据库支持 | MySQL 9.x/PostgreSQL 18/MongoDB 8.0 等 | MySQL 为主 |
 | 部署方式 | Connect 集群（需 Kafka） | 独立部署，支持 HA |
 | 事件格式 | Kafka Connect SourceRecord | 自定义 JSON/Protobuf |
-| 社区 | CNCF 项目，全球活跃 | 国内活跃，阿里生态 |
+| 社区 | Commonhaus 基金会项目（2024-11 从 Apache 迁出），全球活跃 | 国内活跃，阿里生态 |
 | 适用 | 已有 Kafka Connect 基础设施 | 国内 MySQL 生态，轻量级 |
 
 ### 6.3 CDC 工程实践要点

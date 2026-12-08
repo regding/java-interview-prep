@@ -9,7 +9,7 @@
 
 1. 可观测性 ≠ 监控：监控是「预定义指标的告警」，可观测性是「通过外部输出推断内部状态」——可观测性回答「为什么出了问题」，监控回答「出了问题」；
 2. 三大支柱：Metrics（指标，聚合数值）、Logs（日志，离散事件）、Traces（追踪，请求链路）——三者通过 Trace ID 关联，缺一不可；
-3. OpenTelemetry 是可观测性的「统一标准」——厂商无关的 SDK + Collector 架构，替代了 Jaeger/Zipkin 等自建方案；
+3. OpenTelemetry 是可观测性的「统一标准」——厂商无关的 SDK + Collector 架构，统一埋点与导出协议（替代的是各家厂商私有 SDK/埋点方式），后端仍可自由选择 Jaeger/Zipkin/Tempo/商业 APM；
 4. SLO 是可靠性的「契约」：SLI 是度量指标（如可用性 99.9%），SLO 是目标值（如 99.95%），Error Budget 是允许的失败空间——用 Error Budget 驱动工程决策；
 5. 混沌工程是「主动注入故障」验证系统弹性——不是「制造故障」而是「发现弱点」，在生产环境可控注入是最高阶实践。
 
@@ -84,7 +84,7 @@ OpenTelemetry（OTel）是 CNCF 的可观测性标准项目，提供**厂商无�
 ```mermaid
 flowchart LR
     A["应用"] -->|OTel SDK| B[OTel Collector]
-    B -->|导出| C[Prometheus v3.14]
+    B -->|导出| C[Prometheus v3.16]
     B -->|导出| D[Jaeger]
     B -->|导出| E[Loki v3.7]
     B -->|导出| F["商业 APM"]
@@ -98,8 +98,10 @@ flowchart LR
 |---|---|
 | OTel API | 定义 Tracer/Meter/Logger 接口 |
 | OTel SDK | 实现 API，管理采样、导出、上下文传播 |
-| OTel Collector | 接收→处理→导出遥测数据，Spec v1.60.0，支持多后端 |
-| OTel Java Agent | 零代码侵入的 Java agent（javaagent.jar，v1.65.0） |
+| OTel Collector | 接收→处理→导出遥测数据，遵循 OTel Spec v1.63.0，支持多后端 |
+| OTel Java Agent | 零代码侵入的 Java agent（javaagent.jar，Java Agent v2.34.0） |
+
+> **三条版本线别混淆**：**Spec**（规范，v1.63.0，2026-11-23）≠ **SDK**（opentelemetry-java，1.68.x）≠ **Agent**（opentelemetry-java-instrumentation 的 javaagent.jar，2.34.0）。Agent 与 SDK 的版本号体系自 2.0 起已分开演进，问版本先问是哪条线。
 
 ### 2.2 Java 集成
 
@@ -216,7 +218,7 @@ log.atError()
 
 ## 5. 指标体系
 
-### 5.1 Prometheus v3.14 + Grafana v13.2
+### 5.1 Prometheus v3.16 + Grafana v13.3
 
 ```mermaid
 flowchart LR
@@ -328,7 +330,7 @@ flowchart TD
 | 工具 | 特点 | 适用 |
 |---|---|---|
 | Chaos Monkey（Netflix） | 随机杀死生产实例 | 成熟但仅 AWS |
-| LitmusChaos（CNCF Sandbox，v3.31） | K8s 原生，CRD 定义实验 | K8s 环境首选 |
+| LitmusChaos（CNCF Incubating，v3.33.0） | K8s 原生，CRD 定义实验 | K8s 环境首选 |
 | ChaosBlade（阿里） | 支持主机/容器/应用层故障注入 | 国内 Java 生态 |
 | Chaos Mesh（PingCAP） | K8s + 网络/IO/Pod 故障 | K8s 网络故障 |
 
@@ -354,7 +356,7 @@ flowchart TD
 ```mermaid
 flowchart TD
     A["告警触发"] --> B["值班工程师响应"]
-    B --> C{严重程度}
+    B --> C{"严重程度"}
     C -->|P0/P1| D["成立 War Room"]
     C -->|P2/P3| E["工作时间处理"]
     D --> F["止血: 回滚/降级/限流"]

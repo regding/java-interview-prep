@@ -2,7 +2,7 @@
 [⬅️ 上一章](05-mysql.md) · [📖 返回目录](README.md) · [➡️ 下一章](07-elasticsearch.md)
 # Redis 核心原理与高可用（资深向）
 
-> 面向 10+ 年经验的资深工程师/架构师候选人。默认语境 Redis 7.x（版本差异处注明 6.x/7.x）；**Redis 8.0（2025-05 GA）已收编 JSON/向量/概率结构等原模块，多模内存数据库趋势值得在选型时提及**。**8.x 演进速记（2026-11 核实，最新 8.12.0——2026-11-22 GA；8.10 维护线 8.10.3）**：8.2 kvobj 结构（短串内存 -25~37%）→ 8.4 FT.HYBRID 全文+向量混合检索、查询引擎多线程 I/O、SET 原子 CAS（IFEQ/IFNE）、Cluster 原子槽迁移 → 8.8 原生 Array 结构 → 8.10 Compact hashes（hash field 名内联降内存）→ 8.12 **压缩位图**（redis-roaring 收编核心，新增 `BITRANGEINTARRAY`）、**大 zset B+ 树编码**降内存、**Set 成员级过期**（`SEXPIRE`/`STTL` 命令族）；8.0 起 Vector Sets 内置（beta 引入，antirez 设计，HNSW，持续生产化中）；许可证自 8.0 起三选一 **AGPLv3/RSALv2/SSPLv1**（AGPL 使 Redis 重回 OSI 开源，自用无义务，原样对外提供托管服务才触发）。重点：数据结构设计动机、单线程模型演进、持久化与 fork、分布式锁争议、缓存一致性工程方案。
+> 面向 10+ 年经验的资深工程师/架构师候选人。默认语境 Redis 7.x（版本差异处注明 6.x/7.x）；**Redis 8.0（2025-05 GA）已收编 JSON/向量/概率结构等原模块，多模内存数据库趋势值得在选型时提及**。**8.x 演进速记（2026-12-08 核实，最新 8.12.1——2026-12-04 GA；8.10 维护线 8.10.4，8.8.5/8.6.9/8.4.9/8.2.12 同日 2026-12-04 发布）**：8.2 kvobj 结构（短串内存 -25~37%）→ 8.4 FT.HYBRID 全文+向量混合检索、查询引擎多线程 I/O、SET 原子 CAS（IFEQ/IFNE）、Cluster 原子槽迁移 → 8.8 原生 Array 结构 → 8.10 Compact hashes（hash field 名内联降内存）→ 8.12 **压缩位图**（redis-roaring 收编核心，新增 `BITRANGEINTARRAY`）、**大 zset B+ 树编码**降内存、**Set 成员级过期**（`SEXPIRE`/`STTL` 命令族）；8.0 起 Vector Sets 内置（beta 引入，antirez 设计，HNSW，持续生产化中）；许可证自 8.0 起三选一 **AGPLv3/RSALv2/SSPLv1**（AGPL 使 Redis 重回 OSI 开源，自用无义务，原样对外提供托管服务才触发）。重点：数据结构设计动机、单线程模型演进、持久化与 fork、分布式锁争议、缓存一致性工程方案。
 > 🧭 初学者前置：00 章 §2.9（缓存为什么快）；用过 redis-cli 更佳。
 
 
@@ -65,7 +65,7 @@
 
 - **intset**：整数集合，底层有序数组（16/32/64 位按需**升级**，只升不降）。升级的触发：插入超出当前位宽的整数（如 16 位集合插入 2³¹ 数字）。设计动机：小整数集合用数组比哈希省内存且有序。
 - Redis 7 变化：① listpack 全面替代 ziplist；② **Functions**（服务端函数，7.0，Lua 的工程化替代：可管理、可持久化、主从自动同步）；③ 6.2 起 `SET` 支持 `GET` 选项（原子取旧值写新值，CAS 利器）、`GETDEL/GETEX`，7.0 的 `HRANDFIELD` 等命令面改进；④ 7.4 新增 **hash 字段级 TTL**（`HEXPIRE`/`HPEXPIRE`/`HTTL`），8.12 起补齐 **Set 成员级 TTL**（`SEXPIRE`/`SPEXPIRE`/`STTL`）。**Redis 8.0（2025-05 GA）把原先独立的模块收编进核心**：内置 JSON（`JSON.*` 可查询文档）、Time Series（`TS.*`）、5 种概率结构（Bloom/Cuckoo/Count-Min Sketch/Top-K/T-Digest）、Query Engine（统一搜索+向量）、以及 beta 阶段的 **Vector Set（`VSIM`/`VADD`，AI 向量相似度检索）**——这意味着"Redis 只存简单 KV"的认知已过时，它正在成为多模内存数据库。面试提"7.x listpack + Functions + 字段 TTL；8.0 收编 JSON/向量/概率结构"即可体现版本体感。
-- 布隆过滤器：官方模块 `redisbloom`（非内置）；社区另有 `SETBIT` 手写位图版。见第六章。
+- 布隆过滤器：**Redis 8.0 起核心内置**（`BF.ADD`/`BF.EXISTS`/`CF.*`/`TOPK.*` 直接可用），7.x 需加载官方 RedisBloom 模块；社区另有 `SETBIT` 手写位图版。见第六章。
 
 ### 1.6 key 设计与内存效率要点（实战视角）
 
@@ -246,10 +246,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    A["Sentinel 集群监控主库"] --> B{主库心跳超时<br/>down-after-milliseconds}
+    A["Sentinel 集群监控主库"] --> B{"主库心跳超时<br/>down-after-milliseconds"}
     B -- 否 --> A
     B -- 是 --> C["主观下线<br/>单个 Sentinel 的判定"]
-    C --> D{quorum 个 Sentinel 同意?}
+    C --> D{"quorum 个 Sentinel 同意?"}
     D -- 否 --> A
     D -- 是 --> E["客观下线"]
     E --> F["选举 leader Sentinel<br/>Raft 式：竞选 epoch 递增 + 多数派投票"]
@@ -258,7 +258,7 @@ flowchart TD
     H --> I["通知其他从库改挂新主"]
     I --> J["pub/sub 广播 +switch-master 通知客户端"]
     J --> K["旧主恢复后降级为新主的从库<br/>全量同步补齐数据"]
-    J --> L{脑裂防护：min-replicas-to-write + max-lag}
+    J --> L{"脑裂防护：min-replicas-to-write + max-lag"}
     L --> M["旧主检测到从库失联 lag 超限<br/>拒绝写入 压缩丢失窗口"]
 ```
 
@@ -307,17 +307,17 @@ A：槽位是 CRC16 取模，**key 分布均匀但访问可能不均匀**（热�
 
 ```mermaid
 flowchart TD
-    A["客户端请求"] --> B{缓存命中?}
+    A["客户端请求"] --> B{"缓存命中?"}
     B -- 是 --> C["直接返回缓存值"]
-    B -- 否 --> D{请求的 key 真实存在?}
+    B -- 否 --> D{"请求的 key 真实存在?"}
     D -- 否 --> E["穿透：不存在 key 反复打 DB"]
     E --> E1["解法1：布隆过滤器前置拦截"]
     E --> E2["解法2：缓存空值 TTL 60s"]
-    D -- 是 --> F{单个热点 key 过期瞬间?}
+    D -- 是 --> F{"单个热点 key 过期瞬间?"}
     F -- 是 --> G["击穿：热点 key 过期 并发放大到 DB"]
     G --> G1["解法1：互斥锁重建 只放一个线程回源"]
     G --> G2["解法2：逻辑过期 返回旧值 + 异步刷新"]
-    F -- 否 --> H{大量 key 同时过期或实例宕机?}
+    F -- 否 --> H{"大量 key 同时过期或实例宕机?"}
     H -- 是 --> I["雪崩：DB 被瞬间打爆"]
     I --> I1["解法1：TTL 加随机抖动 错峰过期"]
     I --> I2["解法2：多级缓存 本地 + Redis"]

@@ -2,7 +2,7 @@
 [⬅️ 上一章](13-spring-core.md) · [📖 返回目录](README.md) · [➡️ 下一章](15-spring-cloud-mybatis.md)
 # 14 · Spring Boot 原理与自动装配
 
-> 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章要求把 Spring Boot 从"脚手架"还原成"一套可解释的机制"：自动装配怎么找到配置类、按什么条件生效；SpringApplication.run 的每个阶段能插什么扩展点；自定义 Starter 的正确姿势；内嵌容器与生产就绪能力；以及 3.x 时代（Jakarta/AOT/Native）的迁移决策。**版本现状（2026-11 核实）**：**Spring Boot 4 已是当前主线**（4.0 GA 2025-11-20；**4.2.0 GA 2026-11-25**，4.1 维护线 4.1.3）：基线 Java 17+（推荐 JDK 25）+ **Spring Framework 7.1.0**（7.0 维护线 7.0.11） + **Jakarta EE 11**（Servlet 6.1/Tomcat 11）；最重磅变化是**模块化重构**——starter 改名 `spring-boot-starter-webmvc`（原 web）、Flyway/Liquibase 需显式 starter、过渡桥梁 `spring-boot-starter-classic`；Framework 7 特性：JSpecify 全库空安全、API 版本化一等支持、HTTP Service Registry、`@Retryable`/`@ConcurrencyLimit` 合入 spring-core、RestTemplate deprecated、Undertow 移除；**3.5 是 3.x 末线且 OSS 支持已于 2026-06-30 终止**（Framework 6.2 同日终止）——本章机制讲解以 Boot 3.x 为主体（原理不变），版本差异处注明 4.x。
+> 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章要求把 Spring Boot 从"脚手架"还原成"一套可解释的机制"：自动装配怎么找到配置类、按什么条件生效；SpringApplication.run 的每个阶段能插什么扩展点；自定义 Starter 的正确姿势；内嵌容器与生产就绪能力；以及 3.x 时代（Jakarta/AOT/Native）的迁移决策。**版本现状（2026-11 核实）**：**Spring Boot 4 已是当前主线**（4.0 GA 2025-11-20；**4.2.0 GA 2026-11-19**，4.1 维护线 4.1.3）：基线 Java 17+（推荐 JDK 25）+ **Spring Framework 7.1.0**（7.0 维护线 7.0.11） + **Jakarta EE 11**（Servlet 6.1/Tomcat 11）；最重磅变化是**模块化重构**——starter 改名 `spring-boot-starter-webmvc`（原 web）、Flyway/Liquibase 需显式 starter、过渡桥梁 `spring-boot-starter-classic`；Framework 7 特性：JSpecify 全库空安全、API 版本化一等支持、HTTP Service Registry、`@Retryable`/`@ConcurrencyLimit` 合入框架核心（RetryTemplate 在 spring-core、注解在 spring-context）、RestTemplate deprecated、Undertow 移除；**3.5 是 3.x 末线且 OSS 支持已于 2026-06-30 终止**（Framework 6.2 同日终止）——本章机制讲解以 Boot 3.x 为主体（原理不变），版本差异处注明 4.x。
 > 🧭 初学者前置：13 章 Spring Core + 会用 Maven 建 Spring Boot 工程（00 章 §3）。
 
 **📌 本章速览：核心要点**
@@ -440,7 +440,7 @@ sequenceDiagram
 
 ## 6. Spring Boot 3.x 新特性
 
-> 版本注记（2026-11）：Boot 4 已 GA（2025-11-20）并成为当前主线（**4.2.0 GA 2026-11-25**，4.1 维护线 4.1.3），6.x 节讲的自动装配/条件注解/生命周期机制在 4.x **原理不变**，变化集中在「模块化重构」（starter 改名 web→webmvc、Flyway/Liquibase 显式 starter、过渡桥梁 starter-classic）与基线升级（Framework 7.1.0 + Jakarta EE 11）。Boot 4.2 起 Apache Pulsar 支持进入弃用流程。3.5 OSS 支持已于 2026-06-30 终止——仍在 3.x 的生产系统应制定 4.x 迁移计划。
+> 版本注记（2026-11）：Boot 4 已 GA（2025-11-20）并成为当前主线（**4.2.0 GA 2026-11-19**，4.1 维护线 4.1.3），6.x 节讲的自动装配/条件注解/生命周期机制在 4.x **原理不变**，变化集中在「模块化重构」（starter 改名 web→webmvc、Flyway/Liquibase 显式 starter、过渡桥梁 starter-classic）与基线升级（Framework 7.1.0 + Jakarta EE 11）。Boot 4.2 起 Apache Pulsar 支持进入弃用流程。3.5 OSS 支持已于 2026-06-30 终止——仍在 3.x 的生产系统应制定 4.x 迁移计划。
 
 ### 6.1 Jakarta EE 9 与基线提升
 
@@ -489,11 +489,56 @@ Spring AOT（Ahead-Of-Time）引擎：
 6. 验证循环依赖（2.6+ 默认禁）、验证测试（@SpringBootTest 机制不变但 mock 依赖版本要升）；
 7. 灰度策略：先在非核心服务试点，用 2.7（双轨过渡版）跑通"去掉 spring.factories 警告"再升 3.x。
 
+### 6.4 虚拟线程：在 Boot 中的启用与限制
+
+> 版本注记（2026-12 核对）：虚拟线程是 **Java 21+** 的 JDK 特性，**Java 17 基线本身没有它**；Boot 从 **3.2** 起提供自动配置（3.2 Release Notes 明确「Java 21 + `spring.threads.virtual.enabled=true`」），4.x 沿用同一开关。
+
+```yaml
+spring:
+  threads:
+    virtual:
+      enabled: true   # 唯一前提：进程跑在 Java 21+
+```
+
+开关打开后的影响面（官方 3.2 Release Notes 范围）：
+
+| 位置 | 打开后的行为 |
+|---|---|
+| Servlet 容器 | Tomcat / Jetty 的请求处理改跑在虚拟线程上——controller、过滤器、拦截器里的阻塞代码都执行在虚拟线程 |
+| 任务执行 `applicationTaskExecutor` | 变为 `SimpleAsyncTaskExecutor`（虚拟线程）：`@EnableAsync`/`@Async`、MVC 异步请求处理、WebFlux 阻塞执行、JPA bootstrap、容器后台初始化 Bean 都用它；`spring.task.execution.pool.*` 等**池参数被忽略**（`thread-name-prefix` 与 `TaskDecorator` 仍生效） |
+| 定时任务 `taskScheduler` | 变为 `SimpleAsyncTaskScheduler`（虚拟线程）：`spring.task.scheduling.simple.*` 生效，`spring.task.scheduling.pool.size` 忽略 |
+| 消息与中间件 | RabbitMQ / Kafka 监听器自动配虚拟线程执行器；Spring Data Redis `ClusterCommandExecutor` 走虚拟线程 |
+| JVM 存活 | 线程全是虚拟/守护线程时用 `spring.main.keep-alive=true`，避免 JVM 直接退出 |
+
+限制与注意（面试必答的四条）：
+
+1. **线程池不再提供背压**：虚拟线程「来多少开多少」，池大小不再是并发上限，限流/并发控制必须显式做（信号量、令牌桶，或 Framework 7 的 `@ConcurrencyLimit`）；
+2. **ThreadLocal 仍可用但要节制**：每个虚拟线程各持一份，海量挂起的虚拟线程 + 重对象会把堆吃掉——重数据改为显式传参或收进有界的共享结构；
+3. **pinning**：早期 JDK（21/22）里 `synchronized`、JNI 调用会钉住载体线程（JDK 24 的 JEP 491 起不再 pin），热点 native/同步路径要留意；
+4. **只有阻塞代码受益**：WebFlux/Reactor 的 event loop 不靠虚拟线程提速，「虚拟线程」和「响应式」是两条路线，面试别混着讲；开启后线程数指标也失去「池大小」的含义。
+
+面试话术：**「一个开关 `spring.threads.virtual.enabled`（Java 21+）+ 三个代价：池参数失效、限流要显式、ThreadLocal 要节制」**。
+
+### 6.5 3.x → 4.x 迁移清单
+
+> 版本注记（2026-12 核对）：以 Spring Boot 4.0 Migration Guide 为准。3.5 OSS 支持已于 2026-06-30 终止，仍在 3.x 的系统按下面清单迁 4.x。
+
+0. **前置体检**：先把 3.x 升到最新 3.5.x（4.0 删除了 3.x 里所有已废弃 API）；对照 3.5.x 与 4.0.x 依赖清单评估影响；确认 Spring Cloud 与非 Boot 管理的第三方依赖已有 4.x 兼容版本；系统要求 **Java 17+（推荐最新 LTS 25）、Kotlin 2.2+、GraalVM 25+、Jakarta EE 11 / Servlet 6.1 基线、Framework 7.x**；
+1. **starter 与模块重命名（模块化重构）**：新约定 `spring-boot-starter-<tech>` / 模块 `spring-boot-<tech>` / 根包 `org.springframework.boot.<tech>`；`spring-boot-starter-web` → `spring-boot-starter-webmvc`；原来「只引第三方依赖就自动生效」的功能现在要显式 starter（Flyway/Liquibase → `spring-boot-starter-flyway` / `spring-boot-starter-liquibase`）；改名的弃用 starter：`spring-boot-starter-oauth2-*` → `spring-boot-starter-security-oauth2-*`；
+2. **测试依赖换代**：每个技术都有 `-test` 伴生 starter（`spring-boot-starter-<tech>-test`），「一个 starter-test 传递全部测试依赖」不再成立；`@MockBean`/`@SpyBean` 已移除 → 换 `@MockitoBean`/`@MockitoSpyBean`；`@SpringBootTest` 不再自动提供 MockMVC / WebClient / TestRestTemplate（分别加 `@AutoConfigureMockMvc`、`@AutoConfigureRestTestTemplate`，或改用新的 `RestTestClient`）；
+3. **过渡桥梁 `spring-boot-starter-classic`**：给「只想先跑起来」的升级场景——提供全部模块但剔除传递依赖，最接近上一代单体 starter 的类路径形态（`spring-boot-starter-test-classic` 同理）；适用范围就是**临时过渡**，官方建议最终迁离；
+4. **配置键迁移工具**：把 `spring-boot-properties-migrator`（runtime scope）临时加进依赖，启动时诊断改名/删除的配置键并运行期临时迁移，**迁完必须移除**；
+5. **已移除能力与替代**：Undertow（Servlet 6.1 不兼容，内嵌支持与 starter 一起移除）、Pulsar Reactive 自动配置、内嵌启动脚本（改 Gradle application plugin 或 `java -jar`）、Spring Session Hazelcast/MongoDB（移交各自社区）、Spock 集成；Spring Batch 默认改为「无数据库」模式，要保留元数据入库需换 `spring-boot-starter-batch-jdbc`；
+6. **推进顺序**：按「JDK → Spring Cloud/中间件客户端 → 生态 starter → 业务代码」排序，先非核心服务试点、保留回滚分支；
+7. **机制不变**：自动装配（AutoConfiguration.imports + @Conditional 族）、SpringApplication 生命周期与三个扩展点、配置优先级在 4.x **原理不变**，本章 1–5 节的源码讲解继续适用——变化集中在「模块化 + 基线升级」。
+
+面试话术：**3→4 迁移 = 基线（Jakarta EE 11 / Servlet 6.1 / Framework 7）+ 模块化改名 + 配置键迁移器 + 测试注解换代，机制层不用重学**。
+
 ### 本节高频面试题
 
 **Q14：Spring Boot 3.x 相比 2.x 最关键的三个变化是什么？**
 
-解答：① Java 17 + Spring Framework 6 基线（LTS 对齐，虚拟线程/record 等新特性可用）；② Jakarta EE 9 命名空间迁移（javax→jakarta，影响所有依赖库）；③ 自动配置注册机制单轨化（AutoConfiguration.imports）与 AOT/Native 一等公民支持。顺带答：循环依赖默认禁（2.6 起）、配置键清理（spring.redis→spring.data.redis）、Security 6 的 lambda DSL。面试话术：**3.x 的本质是"拥抱 JDK 17+ 与云原生"的版本，迁移成本主要在生态，不在框架本身**。
+解答：① Java 17 + Spring Framework 6 基线（LTS 对齐、record 可用；**虚拟线程要 Java 21+ 并靠 `spring.threads.virtual.enabled=true` 启用**，见 6.4）；② Jakarta EE 9 命名空间迁移（javax→jakarta，影响所有依赖库）；③ 自动配置注册机制单轨化（AutoConfiguration.imports）与 AOT/Native 一等公民支持。顺带答：循环依赖默认禁（2.6 起）、配置键清理（spring.redis→spring.data.redis）、Security 6 的 lambda DSL。面试话术：**3.x 的本质是"拥抱 JDK 17+ 与云原生"的版本，迁移成本主要在生态，不在框架本身**。
 
 **Q15：AOT 编译解决了什么问题？native image 有什么限制？**
 

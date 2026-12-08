@@ -284,7 +284,7 @@ flowchart TD
     H1 --> B["位数组 BitSet 对应位置置 1"]
     H2 --> B
     H3 --> B
-    B --> C{查询元素 y}
+    B --> C{"查询元素 y"}
     C -->|任一位为 0| D["一定不存在 无漏判"]
     C -->|全部位为 1| E["可能存在 有误判率 p"]
 ```
@@ -303,7 +303,7 @@ public class BloomFilter {
     private int hash(String s, int seed) {
         int h = 0;
         for (char c : s.toCharArray()) h = h * seed + c;
-        return Math.abs(h) % size; // 简化版哈希，工程上用 MurmurHash 等更均匀
+        return (h & 0x7fffffff) % size; // 掩掉符号位再取模，保证下标非负——Math.abs 会在 Integer.MIN_VALUE 上失效（返回负数）；或用 Math.floorMod(h, size)。简化版哈希，工程上用 MurmurHash 等更均匀
     }
 
     public void add(String s) {
@@ -328,6 +328,7 @@ public class BloomFilter {
 ```java
 // 前 K 大：维护大小为 K 的「小顶堆」，堆顶是当前第 K 大（门槛）
 public List<Integer> topK(int[] nums, int k) {
+    if (k <= 0) return new ArrayList<>(); // 先挡边界：PriorityQueue 的 initialCapacity 必须 ≥ 1，new PriorityQueue<>(0) 会抛 IllegalArgumentException
     PriorityQueue<Integer> minHeap = new PriorityQueue<>(k);
     for (int num : nums) {
         if (minHeap.size() < k) {

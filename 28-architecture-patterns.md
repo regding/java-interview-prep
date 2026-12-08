@@ -364,7 +364,7 @@ Martin Fowler 的技术债四象限：
 ```mermaid
 flowchart TD
     A["识别技术债"] --> B["分类评估"]
-    B --> C{优先级}
+    B --> C{"优先级"}
     C -->|高| D["立即排期治理"]
     C -->|中| E["下个迭代排期"]
     C -->|低| F["记录 backlog"]

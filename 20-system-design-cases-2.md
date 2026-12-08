@@ -446,7 +446,7 @@ flowchart TD
     POST --> FEED["(帖子表<br/>feed_id 分片)"]
     POST --> FAN["扇出服务<br/>粉丝列表+写收件箱"]
     FAN --> INBOX["(收件箱表<br/>user_id 分片)"]
-    POST --> BIGV{大 V?}
+    POST --> BIGV{"大 V?"}
     BIGV -->|是| STOP["不扇出，只写帖子表"]
     BIGV -->|否| FAN
     G --> TL["时间线服务"]

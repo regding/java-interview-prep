@@ -1,16 +1,17 @@
 
 [⬅️ 上一章](32-emerging-trends.md) · [📖 返回目录](README.md)
-# 33 · JVM 生产问题排查实战（含排查工具箱与案例集）
+# 33 · JVM 生产问题排查实战（排查工具箱 + 全场景 OOM 速查）
 
 > **📌 30 秒速览**
 > 1. 生产排查四步法：**保现场 → 定症状 → 缩范围 → 验根因**；止血优先于根因，但止血前必须留证据。
 > 2. JDK 自带工具够覆盖 80% 场景：`jcmd` 是现代统一入口，JFR 低开销常驻是「出事后有数据」的最佳保险。
-> 3. OOM 不是一种病，是八种病共用一个名字——`OutOfMemoryError:` 后面的短语才是病灶。
+> 3. OOM 不是一种病，是八类故障共用一个名字——`OutOfMemoryError:` 后面的短语（以及第 8 类根本无报错的 native/OS 层 signal）才是病灶。
 > 4. 内存泄漏的本质是「仍然可达但不再使用」的对象，判断标准是 **FGC 后老年代不回落 + 多次 dump 对比持续上涨**。
 > 5. CPU 100% 先分清 us（应用）/ sy（内核），us 高走「top -Hp → printf 十六进制 → jstack 对号」标准链路。
 > 6. 堆外问题三症状：**RSS 远大于 Xmx**、`Direct buffer memory` OOM、容器里被 OOMKilled(137)——堆看着健康，进程却死了。
 
-> **本章与 02 章的关系**：02 章覆盖 JVM 面试核心考点（内存结构/GC/JIT/基础排查），本章聚焦**生产环境深度排查**——完整工具箱、全场景 OOM、泄漏模式、热点分析、容器环境，以及真实故障案例。两章互补，面试讲排查链路时先引 02 章基础，再以本章展示深度。
+> **本章与 02 章的关系**：02 章覆盖 JVM 面试核心考点（内存结构/GC/JIT/基础排查），本章聚焦**生产环境深度排查**——工具箱、全场景 OOM、泄漏模式、热点分析四条主线。两章互补，面试讲排查链路时先引 02 章基础，再以本章展示深度。
+> 📖 **深入阅读**：容器/堆外环境、生产案例集、JVM 参数速查的完整版见姊妹仓库 [java-troubleshooting-handbook](https://github.com/regding/java-troubleshooting-handbook)；本章 §1 的排查方法论与工具箱以该库 [第 01 章 01-methodology-toolbox.md](https://github.com/regding/java-troubleshooting-handbook/blob/main/01-methodology-toolbox.md) 为权威源，本章保留面试速查版。
 
 ---
 
@@ -29,7 +30,7 @@ flowchart LR
     D2["复现实验+修复后对比<br/>确认因果而非相关"] -.-> D
 ```
 
-**① 保现场**：第一时间采集堆 dump（或确认 OOM 自动 dump 已配置）、GC 日志、线程 dump、NMT 数据。采集顺序：先抓无损的（日志、jstack），再抓有代价的（heap dump 会触发 Full GC）。
+**① 保现场**：第一时间采集堆 dump（或确认 OOM 自动 dump 已配置）、GC 日志、线程 dump、NMT 数据。采集顺序：先抓无损的（日志、jstack），再抓有代价的（`jcmd GC.heap_dump` 默认请求 Full GC；`jmap -dump` 不带 `:live` 则不会）。
 
 **② 定症状**：用症状路由表把问题归入五大类（内存/GC/CPU/线程/环境），避免上来就猜原因。同一进程可能多症并发（如 CPU 高 + FGC 频繁），要分辨主因和伴生现象——通常是内存问题引发 GC 风暴再引发 CPU 高，主因在内存。
 
@@ -54,7 +55,7 @@ flowchart LR
 | `jcmd` | JDK 自带 | 统一诊断入口（dump/flags/classhisto/NMT/JFR） | 低 | 否 |
 | `jstat` | JDK 自带 | GC 统计连续采样 | 极低 | 否 |
 | `jstack` / `jcmd Thread.print` | JDK 自带 | 线程现场快照 | 低 | 否 |
-| `jmap -histo` | 独立工具 | 对象直方图快速看谁占内存 | 中（live 会 FGC） | 否 |
+| `jmap -histo` | JDK 自带 | 对象直方图快速看谁占内存（不带 `:live` 不触发 FGC） | 中（`:live` 才 FGC） | 否 |
 | JFR + JMC | JDK 自带(8u262+免费) | 持续低开销全维度记录 | ~1% | 否 |
 | **Arthas** | Java Agent | 在线诊断：watch/trace/tt/热更新 | 中 | 需 attach |
 | **MAT** | 离线分析 | 堆 dump 支配树/泄漏报告 | 离线 | 本机分析 |
@@ -70,7 +71,7 @@ flowchart LR
 # —— 进程与 JVM 基本信息 ——
 jcmd $PID VM.uptime                  # 运行时长
 jcmd $PID VM.flags                   # 生效的 JVM 参数（排查"参数没生效"必看）
-jcmd $PID VM.command_line_flags      # 启动命令行里的参数
+jcmd $PID VM.command_line           # 启动命令行里的参数
 
 # —— 内存 ——
 jcmd $PID GC.heap_info               # 各代容量/占用
@@ -106,9 +107,11 @@ jstat -gcutil $PID 1000 60     # 每 1s 采样一次，共 60 次
 JFR 从 JDK 11 起开源（8u262 backport 到 8），开销 ~1%，**可常驻开启**。
 
 ```bash
-# 启动参数常驻（推荐生产基线）
--XX:StartFlightRecording=disk=true,maxage=12h,maxsize=2g,\
-name=prod-rec,dumponexit=true,settings=profile,path-to-gc-roots=true
+# 启动参数常驻（推荐生产基线：default 档位，开销最低）
+-XX:StartFlightRecording=disk=true,maxage=12h,maxsize=2g, \
+name=prod-rec,dumponexit=true
+# 深度采集按需叠加：settings=profile（排查期）；path-to-gc-roots=true 收集耗时大，
+#   仅在怀疑泄漏时临时开启，勿写进生产常驻基线
 
 # 或运行中动态开始
 jcmd $PID JFR.start duration=10m filename=/tmp/hot.jfr settings=profile
@@ -202,7 +205,7 @@ asprof start -e lock -f /tmp/lock.html $PID     # 锁竞争
 
 ## 2. OOM 全场景：8 种溢出的定位与解决
 
-> 本节扩展 02 章 §5.2 的 5 类 OOM 案例，覆盖完整的 8 种 `OutOfMemoryError` 场景。
+> 本节扩展 02 章 §5.2 的 5 类 OOM 案例，覆盖完整的 8 类场景：`OutOfMemoryError:` 的 7 种标准短语（heap space、GC overhead、Metaspace、Compressed class space、unable to create new native thread、Direct buffer memory、Requested array size）+ 第 8 类 native/OS 层 signal 分流（进程直接被杀，不产生 JVM 报错文案，但排查路径相同）。
 
 ### 2.1 OOM 总分流决策树
 
@@ -215,9 +218,9 @@ flowchart TD
     Type -- "Metaspace" --> Cl["动态生成类失控<br/>jmap -clstats 查类加载器数量<br/>CGLIB/热部署/反射 三源头"]
     Type -- "unable to create<br/>native thread" --> Th["线程数超 OS 限制<br/>jstack 数线程查状态分布<br/>无界线程池/连接池泄漏"]
     Type -- "Direct buffer memory" --> Dm["堆外内存泄漏<br/>Netty ByteBuffer 未释放<br/>查泄漏检测器日志"]
-    Type -- "Compressed class space" --> Ccs["压缩类空间溢出<br/>增大 -XX:CompressedClassSpaceSize<br/>或查动态类生成"]
+    Type -- "Compressed class space" --> Ccs["压缩类空间有独立上限<br/>常先于 Metaspace 总量触顶<br/>增大 -XX:CompressedClassSpaceSize 或查动态类生成"]
     Type -- "Requested array size<br/>exceeds VM limit" --> Arr["超大数组分配<br/>检查业务代码数组大小<br/>可能是 SQL 全量加载"]
-    Type -- "Reason: signal" --> Sig["OS 层信号杀进程<br/>dmesg 查 OOM Killer<br/>RSS 超容器 limit"]
+    Type -- "Reason: signal" --> Sig["OS 层信号杀进程 137=SIGKILL<br/>先分清 OOMKilled/探针/人为 kill<br/>dmesg 查 OOM Killer"]
 ```
 
 ### 2.2 Java heap space（堆溢出）
@@ -246,7 +249,7 @@ GC 占用 >98% 且回收 <2%，JVM 主动抛 OOM 保命。本质同 heap space�
 
 ### 2.5 Compressed class space（压缩类空间溢出）
 
-当 `-XX:+UseCompressedClassPointers` 开启时，Klass 元数据在独立的压缩类空间中。Metaspace 被填满后，压缩类空间会先报错。解决：增大 `-XX:CompressedClassSpaceSize`（默认 1G）或修复动态类生成。
+当 `-XX:+UseCompressedClassPointers` 开启时，Klass 元数据放在**压缩类空间**——它是 Metaspace 内**有独立上限的区域**（`-XX:CompressedClassSpaceSize`，默认 1G，需要连续虚拟地址空间），因此**常常先于 `MaxMetaspaceSize` 触顶、单独抛出 `OutOfMemoryError: Compressed class space`**，并不是「Metaspace 被填满后」才报错。解决：增大 `-XX:CompressedClassSpaceSize`，或修复动态类生成（见 §2.4）。
 
 ### 2.6 unable to create new native thread
 
@@ -272,17 +275,19 @@ ulimit -u 65535
 
 **排查**：查 Netty 泄漏检测器日志（`io.netty.leakDetection.level=paranoid`），RECENT 记录直接指向忘 release 的代码行。
 
-### 2.8 GC overhead limit exceeded / Requested array size exceeds VM limit
+### 2.8 Requested array size exceeds VM limit
 
-- **GC overhead**：本质是堆接近满的前兆，按 heap space 路径处理
-- **Array size**：业务代码创建超大数组，检查是否 SQL 全量加载或对象计算错误
+- 业务代码创建超大数组（超过 VM 允许的最大数组长度），检查是否 SQL 全量加载或对象计算错误
+- 与 §2.3 的 GC overhead 是两类不同报错：GC overhead 见 §2.3（堆「回收不动」的前兆）
 
 ### 2.9 其他 native 层 OOM
 
-进程突然消失（退出码 137）= OS/Linux OOM Killer 所为，非 JVM 自己报错：
+进程突然消失（退出码 **137 = 128 + 9 = 收到 SIGKILL**）不是 JVM 抛的 OOM——SIGKILL 的来源有多种：OS/Linux OOM Killer 只是其一，K8s liveness/readiness probe 超时、cgroup 内存限额杀进程、运维人为 `kill -9` 都会得到 137，**先确认来源，再往下排查**：
+
 ```bash
-dmesg -T | grep -i 'killed process'   # 确认是 OOM Killer
-kubectl describe pod → Last State     # K8s 容器事件
+dmesg -T | grep -i 'killed process'   # 有输出 → OOM Killer 所为
+kubectl describe pod → Last State     # Reason=OOMKilled → 容器内存超 limit
+# 两者都没有 → 查探针配置、发布脚本、人为 kill
 ```
 
 ### 本节面试题
@@ -448,3 +453,22 @@ pidstat -w -p $PID 1 5  # 看 cswch/s（自愿切换）和 nvcswch/s（非自愿
 答：不可能。阻塞/等待的线程不耗 CPU；看到这类栈说明取样位置不对——应该找 RUNNABLE 且栈在业务代码/GC 的线程。这是判断「会不会看线程栈」的试金石。
 
 ---
+
+## 考点速查表
+
+| 考点 | 必会要点 | 易错点 |
+|------|---------|--------|
+| 排查方法论 | 四步法：保现场 → 定症状 → 缩范围 → 验根因；先抓日志/jstack，再抓有代价的 dump | 一上来就重启，现场全丢 |
+| 工具选型 | 趋势看监控，现场 `jcmd`，热点用 profiler，深挖用 MAT | 以为 `jmap -histo`（不带 `:live`）会触发 FGC；`jcmd GC.heap_dump` 默认才请求 FGC |
+| OOM 分流 | 读 `OutOfMemoryError:` 后的短语：7 种标准短语 + 第 8 类 signal 分流 | 把退出码 137 直接当 OOM；以为压缩类空间要等 Metaspace 填满才报 |
+| Metaspace / CCS | 三大源头（代理类生成、类加载器泄漏、CGLIB/热部署）；`VM.native_memory` 标签分布 | 压缩类空间有独立上限（默认 1G），常先于 Metaspace 总量报错 |
+| 泄漏 vs 容量 | FGC 后老年代不回落 + 两次 dump 对比持续增长 = 泄漏 | 把稳定不释放的大缓存当泄漏 |
+| CPU 100% | us/sy 分流 → `top -Hp` → `printf '%x'` → `jstack` 三连拍 → 火焰图 | 单帧下结论；以为 `epollWait`/`socketRead0` 线程在吃 CPU |
+| 线程问题 | 终态 WAITING/TIMED_WAITING 看 wait/lock 行；瞬态 BLOCKED 快速自愈要 `jcmd Thread.print` | 只抓一次 jstack 采到瞬态锁，就下「无锁竞争」结论 |
+| 版本与基线 | JFR 开源自 JDK 11（8u262 回灌 JDK 8）；常驻用 default 档，排查期再叠 `settings=profile` | 把 `profile` + `path-to-gc-roots=true` 写进生产常驻参数（收集开销大） |
+
+> **📖 深入**：容器/堆外环境、生产案例集与 JVM 参数速查见姊妹库 [java-troubleshooting-handbook](https://github.com/regding/java-troubleshooting-handbook)（方法论与工具箱以第 01 章为准）。
+
+---
+
+[⬅️ 上一章](32-emerging-trends.md) · [📖 返回目录](README.md)

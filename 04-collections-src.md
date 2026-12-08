@@ -83,7 +83,7 @@ A：能（sort 只改元素位置不改变数组长度），但不能增删。`C
 - 最大容量 `MAX_ARRAY_SIZE = Integer.MAX_VALUE - 8`：减 8 是为部分 VM 的对象头/数组头留余量，超限尝试 `hugeCapacity` 抛 OOM。
 - 为什么 1.5 倍而不是 2 倍：均摊分析下每次扩容的拷贝成本 O(n)，1.5 倍时均摊复杂度仍是 O(1)，但**空间浪费更少**（2 倍会导致最多一半容量闲置）；黄金分割的近似，空间与拷贝次数的最优折中。
 - `add(index, e)`：先 `rangeCheckForAdd`，再 `System.arraycopy` 右移，O(n)；`get(i)` 直接数组下标，O(1)。
-- `remove(int)`：先 `rangeCheck`，取旧值，`System.arraycopy` 左移，**置尾 null 帮助 GC**（`elementData[--size] = null`，JDK 6 之后的优化，防止内存泄漏）。
+- `remove(int)`：先 `rangeCheck`，取旧值，`System.arraycopy` 左移，**置尾 null 帮助 GC**（`elementData[--size] = null`，JDK 8 源码中的写法，用于避免游离引用；最早引入版本未核实）。
 - 内存泄漏考点：ArrayList 只 `clear()` 不够的场景——如果数组里存的是大对象且你只 remove 部分，被移除位置的引用会被置 null，但**容量不缩**；长期持有大容量 ArrayList 的空壳也会占内存，`trimToSize()` 可手动收缩。
 
 ### 2.2 subList 的坑（资深必踩）
@@ -141,7 +141,7 @@ A：坦率说，工程上几乎不用。需要"两端操作"用 ArrayDeque（数
 put(key,value)
  ├─ hash = key.hashCode() ^ (hashCode >>> 16)
  ├─ 首次插入 → resize() 初始化 table（默认 16）
- ├─ 桶空 → 直接 new Node 放入（CAS 语义，单线程无竞争）
+ ├─ 桶空 → 直接 new Node 放入（直接数组赋值，无同步）
  ├─ 桶头是 TreeNode → putTreeVal 走红黑树
  ├─ 否则遍历链表：
  │    ├─ 找到相同 key → 覆盖 value，返回旧值
@@ -155,22 +155,22 @@ put(key,value)
 ```mermaid
 flowchart TD
     Start[put key value] --> H["hash = h ^ h >>> 16<br/>高位扰动一次"]
-    H --> C1{table 为空?}
+    H --> C1{"table 为空?"}
     C1 -- 是 --> Init["resize 初始化<br/>默认容量 16 阈值 12"]
     Init --> C2
-    C1 -- 否 --> C2{桶 tab i 为空?<br/>i = n-1 & hash}
+    C1 -- 否 --> C2{"桶 tab i 为空?<br/>i = n-1 & hash"}
     C2 -- 是 --> NewNode["直接 new Node 放入<br/>无锁语义 单线程无竞争"]
-    C2 -- 否 --> C3{桶头是 TreeNode?}
+    C2 -- 否 --> C3{"桶头是 TreeNode?"}
     C3 -- 是 --> Tree["putTreeVal<br/>红黑树插入"]
     C3 -- 否 --> List["遍历链表 先比 hash 后比 equals"]
-    List --> C4{找到相同 key?}
+    List --> C4{"找到相同 key?"}
     C4 -- 是 --> Override["覆盖 value 返回旧值"]
     C4 -- 否 --> Tail["尾插新节点"]
-    Tail --> C5{链表长度 >= 8?}
+    Tail --> C5{"链表长度 >= 8?"}
     C5 -- 是 --> C6{table.length >= 64?}
     C6 -- 是 --> Treeify["treeifyBin 树化<br/>红黑树兜底防退化"]
     C6 -- 否 --> Resize1["先 resize 扩容<br/>不树化 扩容更便宜"]
-    C5 -- 否 --> C7{size+1 大于<br/>threshold 容量 x0.75?}
+    C5 -- 否 --> C7{"size+1 大于<br/>threshold 容量 x0.75?"}
     C7 -- 是 --> Resize2["resize 扩容<br/>容量翻倍 链表拆分"]
     C7 -- 否 --> End["完成"]
     NewNode --> C7
@@ -195,12 +195,12 @@ flowchart TD
 ```mermaid
 flowchart TD
     Start["resize 扩容<br/>newCap = oldCap << 1<br/>新表 2 倍容量"] --> Loop["遍历旧表每个非空桶"]
-    Loop --> Split{节点 e.hash & oldCap 判断}
+    Loop --> Split{"节点 e.hash & oldCap 判断"}
     Split -- 结果为 0 --> LoChain["挂 lo 链<br/>留在原位 tab j"]
     Split -- 结果为 1 --> HiChain["挂 hi 链<br/>移到 tab j + oldCap"]
     LoChain --> Next["处理下一个节点"]
     HiChain --> Next
-    Next --> C1{链表遍历完?}
+    Next --> C1{"链表遍历完?"}
     C1 -- 否 --> Split
     C1 -- 是 --> Tree["树节点同样拆分<br/>拆后某链长度 <= 6<br/>退化为链表 untreeify"]
     Tree --> End["扩容完成<br/>全程不重算 hash<br/>O1 完成单桶迁移"]
@@ -297,14 +297,14 @@ A：容量 <64 时哈希表本身太小，冲突多是容量问题而非 hash �
 
 ```mermaid
 flowchart TD
-    Start[put key value] --> C1{桶 tabAt i 为空?}
+    Start[put key value] --> C1{"桶 tabAt i 为空?"}
     C1 -- 是 --> CAS["casTabAt CAS 无锁插入<br/>成功即返回 无锁快路径"]
     CAS --> End["完成"]
     C1 -- 否 --> C2{"桶头 hash == -1<br/>ForwardingNode 扩容中?"}
     C2 -- 是 --> Help["helpTransfer<br/>加入其他线程的扩容迁移<br/>迁移完成后再 put"]
     Help --> Start
     C2 -- 否 --> Lock["synchronized 锁桶头<br/>锁粒度=单个桶"]
-    Lock --> C3{桶头是 TreeBin?}
+    Lock --> C3{"桶头是 TreeBin?"}
     C3 -- 是 --> Tree["红黑树插入<br/>树节点头锁"]
     C3 -- 否 --> List["遍历链表<br/>相同 key 覆盖<br/>否则尾插 超 8 树化"]
     Tree --> AddCount["addCount 计数<br/>baseCount + CounterCell<br/>超阈值触发 transfer"]
@@ -391,7 +391,7 @@ A：baseCount + CounterCell 是 LongAdder 式的**最终一致计数**，为了�
 
 **Q12：红黑树和 AVL 树怎么选？TreeMap 为什么不用 AVL？**
 A：AVL 严格平衡，查询略快，但插入删除旋转更频繁；红黑树允许 2 倍高度差，**插入删除的旋转次数更少**（最多 2/3 次 vs AVL 的 O(log n) 次回溯）。写多读少的工程场景红黑树胜出；只读场景 AVL 略优但差距可忽略。TreeMap 选红黑树正是"读写均衡"的取舍。
-**面试官追问**：为什么 Java 8 的 HashMap 树桶用红黑树而不用跳表？——答：桶内节点少（8~64），红黑树内存更省、缓存更友好；且桶内只有插入查找删除，无范围查询需求，跳表的优势用不上。CHM 树桶同样如此。
+**面试官追问**：为什么 Java 8 的 HashMap 树桶用红黑树而不用跳表？——答：树化条件是「链表长度 ≥8 且 table 长度 ≥64」（`MIN_TREEIFY_CAPACITY`，桶内节点通常不多），此时红黑树内存更省、缓存更友好；且桶内只有插入查找删除，无范围查询需求，跳表的优势用不上。CHM 树桶同样如此。
 
 ---
 
@@ -480,7 +480,7 @@ A：HashMap 提供 O(1) 查找；双向链表提供 O(1) 的"移到尾部/删除
 - SynchronousQueue：无缓冲，put 直接交接给 take（transfer 模式），`Executors.newCachedThreadPool` 用它——线程不够就新建，空闲 60s 回收。
 - PriorityBlockingQueue：二叉堆 + 锁，无界，take 阻塞。
 - DelayQueue：基于 PriorityQueue，到期才可取出（定时任务调度常用，如 Netty 的 HashedWheelTimer 是另一条技术路线）。
-- 双端：ArrayDeque（循环数组，头尾 O(1)，**替代 Stack 的正解**）、LinkedBlockingDeque（双端阻塞，工作窃取算法的基础数据结构）。
+- 双端：ArrayDeque（循环数组，头尾 O(1)，**替代 Stack 的正解**）、LinkedBlockingDeque（双端阻塞队列；注意 **ForkJoinPool 的工作窃取用的是其内部 WorkQueue 双端队列**，不是这个带两把锁的阻塞队列）。
 
 ### 7.5 队列族谱一览（背这一张表够了）
 

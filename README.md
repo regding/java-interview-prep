@@ -90,7 +90,7 @@
 | [30-data-api-design.md](30-data-api-design.md) | 数据分层架构/湖仓一体/CDC/RESTful 深度/gRPC/GraphQL/API 治理 | ●●● | 05/12 |
 | [31-ai-system-architecture.md](31-ai-system-architecture.md) | LLM 推理架构/RAG 全链路/Agent 架构模式/Java AI 生态/AI 系统陷阱 | ●●● | 21 AI 节更佳 |
 | [32-emerging-trends.md](32-emerging-trends.md) | 虚拟线程生产实践/AI 编码协同/可观测性新趋势/Java+AI·MCP/Java 25~28 热点 | ●●● | 03 §9、29 |
-| [33-jvm-production-troubleshooting.md](33-jvm-production-troubleshooting.md) | JVM 生产排查方法论/OOM全场景/内存泄漏/热点排查/堆外容器/案例集/参数速查 | ●●●●● | 02 |
+| [33-jvm-production-troubleshooting.md](33-jvm-production-troubleshooting.md) | 排查方法论与工具箱/OOM 全场景 8 种/内存泄漏 Top10/CPU 飙高排查（堆外容器·案例集·参数速查见姊妹库 handbook） | ●●●●● | 02 |
 
 ## 三、学习路线图
 
@@ -158,7 +158,7 @@
 4. **系统设计有框架**：需求澄清 → 容量预估 → 架构图 → 核心流程 → 高可用 → 扩展性 → 风险与取舍，缺一不可（见 18 章方法论）。
 5. **主动暴露深度**：资深面试官更怕「什么都答得浅」，宁可少答两个题，也要把一个题挖到源码和权衡层面。
 
-## 五、生产状态（2026-11-27）
+## 五、生产状态（2026-12-08）
 
 | 文件 | 行数 | mermaid 图 | 状态 |
 |---|---|---|---|
@@ -175,26 +175,26 @@
 | [10-zookeeper.md](10-zookeeper.md) | 533 | 5 | ✅ |
 | [11-netty.md](11-netty.md) | 501 | 5 | ✅ |
 | [12-dubbo-nginx.md](12-dubbo-nginx.md) | 503 | 4 | ✅ |
-| [13-spring-core.md](13-spring-core.md) | 575 | 4 | ✅ |
-| [14-spring-boot.md](14-spring-boot.md) | 552 | 4 | ✅ |
+| [13-spring-core.md](13-spring-core.md) | 577 | 4 | ✅ |
+| [14-spring-boot.md](14-spring-boot.md) | 597 | 4 | ✅ |
 | [15-spring-cloud-mybatis.md](15-spring-cloud-mybatis.md) | 627 | 5 | ✅ |
 | [16-distributed-basics.md](16-distributed-basics.md) | 644 | 6 | ✅ |
 | [17-high-concurrency.md](17-high-concurrency.md) | 574 | 5 | ✅ |
-| [18-system-design-methodology.md](18-system-design-methodology.md) | 564 | 5 | ✅ |
+| [18-system-design-methodology.md](18-system-design-methodology.md) | 569 | 5 | ✅ |
 | [19-system-design-cases-1.md](19-system-design-cases-1.md) | 602 | 7 | ✅ |
 | [20-system-design-cases-2.md](20-system-design-cases-2.md) | 629 | 9 | ✅ |
 | [21-cloud-native-bigdata.md](21-cloud-native-bigdata.md) | 492 | 4 | ✅ |
-| [22-engineering-practice.md](22-engineering-practice.md) | 519 | 4 | ✅ |
-| [23-algorithms.md](23-algorithms.md) | 612 | 4 | ✅ |
-| [24-senior-architect-skills.md](24-senior-architect-skills.md) | 481 | 3 | ✅ |
-| [25-interview-question-bank.md](25-interview-question-bank.md) | 513 | 4 | ✅ |
+| [22-engineering-practice.md](22-engineering-practice.md) | 525 | 4 | ✅ |
+| [23-algorithms.md](23-algorithms.md) | 613 | 4 | ✅ |
+| [24-senior-architect-skills.md](24-senior-architect-skills.md) | 484 | 3 | ✅ |
+| [25-interview-question-bank.md](25-interview-question-bank.md) | 551 | 4 | ✅ |
 | [26-github-repos-books.md](26-github-repos-books.md) | 203 | 0 | ✅ |
 | [27-event-driven-cqrs.md](27-event-driven-cqrs.md) | 483 | 6 | ✅ |
 | [28-architecture-patterns.md](28-architecture-patterns.md) | 487 | 5 | ✅ |
-| [29-observability-sre.md](29-observability-sre.md) | 470 | 5 | ✅ |
+| [29-observability-sre.md](29-observability-sre.md) | 472 | 5 | ✅ |
 | [30-data-api-design.md](30-data-api-design.md) | 490 | 3 | ✅ |
-| [31-ai-system-architecture.md](31-ai-system-architecture.md) | 599 | 8 | ✅ |
+| [31-ai-system-architecture.md](31-ai-system-architecture.md) | 614 | 8 | ✅ |
 | [32-emerging-trends.md](32-emerging-trends.md) | 228 | 0 | ✅ |
-| [33-jvm-production-troubleshooting.md](33-jvm-production-troubleshooting.md) | - | - | ✅ |
+| [33-jvm-production-troubleshooting.md](33-jvm-production-troubleshooting.md) | 475 | 4 | ✅ |
 
-**合计**：33 章（含 00 前置知识章）+ 总览，共 **17,958 行**；全库 **146 张 mermaid 流程图/时序图/状态机图**；**500+ 道面试题**（含详细解答与追问）。另有[「合并版-全部章节.md」](合并版-全部章节.md) 单文件版，方便连续阅读或转存。
+**合计**：34 章（含 00 前置知识章）+ 总览，共 **18,099 行**；全库 **146 张 mermaid 流程图/时序图/状态机图**；**500+ 道面试题**（含详细解答与追问）。另有[「合并版-全部章节.md」](合并版-全部章节.md) 单文件版，方便连续阅读或转存。

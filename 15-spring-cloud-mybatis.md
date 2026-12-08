@@ -430,7 +430,7 @@ SpanId：链路中每个调用的单元 ID（父 Span → 子 Span 树形结构�
 
 ## 8. MyBatis 核心原理
 
-> 版本注记（2026-11 核实）：MyBatis 核心最新 **3.6.0**（2026-10-28，**基线升至 Java 11**；3.5 维护线止于 3.5.19/Java 8）；适配层按 Boot 版本选线——Boot 3.x 项目用 mybatis-spring-boot-starter **3.0.5**，**Boot 4.x 项目用 starter 4.x（当前 4.1.0）**；`starter 3.x 对应 Boot 3/4` 的说法不成立。
+> 版本注记（2026-11 核实）：MyBatis 核心最新 **3.6.0**（2026-10-23，**基线升至 Java 11**；3.5 维护线止于 3.5.19/Java 8）；适配层按 Boot 版本选线——Boot 3.x 项目用 mybatis-spring-boot-starter **3.0.5**，**Boot 4.x 项目用 starter 4.x（当前 4.1.0）**；`starter 3.x 对应 Boot 3/4` 的说法不成立。
 
 ### 8.1 Mapper 动态代理与一次查询的完整链路
 

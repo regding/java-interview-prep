@@ -58,7 +58,7 @@
 
 调堆时只算 -Xmx 是新手行为：**容器内存预算 = 堆 + 元空间 + 直接内存 + 线程栈 + Code Cache + JVM 自身开销**，这也是容器里 MaxRAMPercentage 只给 75% 左右的原因。
 
-**TLAB（Thread Local Allocation Buffer）**：每个线程在 Eden 里划一块私有缓冲（默认 Eden 的 1%），对象分配优先走 TLAB（指针碰撞即可，无锁），TLAB 满了才走 CAS 竞争分配。作用：把「分配」从全局竞争变成线程本地操作——这就是「Java 对象分配很快」的机制基础。观察维度：-XX:+PrintTLAB 可看 TLAB 分配占比（占比低说明大对象/逃逸对象多，分配路径退化）。
+**TLAB（Thread Local Allocation Buffer）**：每个线程在 Eden 里划一块私有缓冲，**大小不固定、按线程动态计算**（`TLABWasteTargetPercent` 默认 1，含义是「允许浪费的 Eden 百分比」这一自动调参目标，并非「TLAB = Eden 的 1%」），对象分配优先走 TLAB（指针碰撞即可，无锁），TLAB 用完先申请新 TLAB，仍不够才走 Eden 共享区的 CAS 竞争分配。作用：把「分配」从全局竞争变成线程本地操作——这就是「Java 对象分配很快」的机制基础。观察维度：-XX:+PrintTLAB 可看 TLAB 分配占比（占比低说明大对象/逃逸对象多，分配路径退化）。
 
 ### 1.2 对象创建与内存布局
 
@@ -69,7 +69,7 @@
 ```
 | Mark Word (8B) | Klass Pointer (4B 压缩 / 8B 不压缩) | [数组长度 4B] | 实例字段 | 对齐填充 (8B 对齐) |
 
-> 版本注记：紧凑对象头（Compact Object Headers，Lilliput）24 实验（JEP 450）→ 25 转正（JEP 519）→ **27 起默认开启（JEP 534）**，Klass Pointer 压缩为 4B 且 `UseCompressedClassPointers` 标志已废除（恒压缩）——海量小对象场景内存收益显著，面试谈内存布局时值得点出这一变化。
+> 版本注记：紧凑对象头（Compact Object Headers，Lilliput）24 实验（JEP 450）→ 25 转正（JEP 519）→ **27 起默认开启（JEP 534）**，Klass Pointer 压缩为 4B 且该路径下恒压缩；`UseCompressedClassPointers` 标志 **JDK 25 起 deprecated（JDK-8350753）**，obsolete 提案 **JDK-8363996 截至 2026-12-08 仍为 Unresolved**（32 位平台阻塞）——海量小对象场景内存收益显著，面试谈内存布局时值得点出这一变化。
 ```
 
 - **Mark Word**：存锁状态（偏向/轻量/重量锁指针）、hashCode、GC 分代年龄——这就是 synchronized 锁升级和 hashCode 的实现载体；
@@ -94,7 +94,7 @@
 
 解答：不一定。逃逸分析发现对象不逃逸时，JIT 会做标量替换（对象拆成字段放寄存器/栈）或栈上分配，随栈帧销毁——所以大量「短命小对象」可能根本不进堆、不触发 GC。这也是为什么「创建对象很贵」在现代 JVM 上是伪命题：无逃逸对象的成本约等于几个字段赋值。注意：逃逸分析依赖方法内联，跨方法边界看不到全貌就放弃优化，所以**代码要写得利于内联**（小方法、少分派）。
 
-**追问**：为什么说「大对象」对 GC 是负担？——大对象（G1 中超过 Region 一半）直接进 Humongous 区，分配和回收都走特殊路径，且容易触发提前 GC；TLAB 装不下还会直接进老年代。高频创建大数组/大缓冲的场景要池化。
+**追问**：为什么说「大对象」对 GC 是负担？——大对象（G1 中超过 Region 一半）直接进 Humongous 区，分配和回收都走特殊路径，且容易触发提前 GC；TLAB 装不下时先尝试换新 TLAB，仍不够则走 Eden 共享区慢路径分配（无同步竞争），只有足够大的对象才按阈值（如 `-XX:PretenureSizeThreshold`）直接进老年代 / G1 Humongous。高频创建大数组/大缓冲的场景要池化。
 
 **Q3：Metaspace 和 PermGen 的区别？为什么换？**
 
@@ -138,9 +138,9 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    Start["loadClass 请求加载类"] --> App{App ClassLoader<br/>先向上委派}
-    App -->|委派| Plat{Platform ClassLoader<br/>再向上委派}
-    Plat -->|委派| Boot{Bootstrap ClassLoader<br/>核心类库 java.base}
+    Start["loadClass 请求加载类"] --> App{"App ClassLoader<br/>先向上委派"}
+    App -->|委派| Plat{"Platform ClassLoader<br/>再向上委派"}
+    Plat -->|委派| Boot{"Bootstrap ClassLoader<br/>核心类库 java.base"}
     Boot -->|找到| Done1["由 Bootstrap 加载<br/>类一致性 安全保证"]
     Boot -->|找不到 向下回退| Plat
     Plat -->|找到| Done2["由 Platform 加载<br/>扩展类库"]
@@ -246,12 +246,12 @@ G1 的「可预测停顿」本质是**空间换时间**：Region 细粒度让 GC
 
 ### 3.5 ZGC：染色指针与读屏障
 
-- **目标**：TB 级堆、停顿 < 1ms、吞吐影响可接受（JDK 15 转正，21 引入分代 ZGC）；
+- **目标**：TB 级堆、极低停顿、吞吐影响可接受——**JDK 15 转正的非分代 ZGC（JEP 333/377）目标是停顿 ≤10ms；JDK 21 引入的分代 ZGC（JEP 439）目标是停顿 ≤1ms**；
 - **染色指针（Colored Pointer）**：64 位指针借用高位存 4 位视图标记（finalizable/remap/mark0/mark1），对象引用自带状态 → 标记/重映射不碰对象头，与 GC 并发读写无需锁；
 - **读屏障（Load Barrier）**：每次引用加载时检查指针视图，若指向「正在移动/已移动」的对象则修正（转发指针）——GC 移动对象时业务线程照常读，这就是「并发转移」的实现基础；
 - **Region 三级**：小/中/大 Region（2MB/32MB/N×2MB）；支持 NUMA 亲和；
 - 代价：读屏障有运行时开销（每次引用读多一次判断）、CPU 占用高、适合「大堆 + 低停顿」而非「小堆 + 高吞吐」；
-- 对比：Shenandoah 用 Brooks 指针（对象头加转发字段），与 ZGC 染色指针是两条技术路线。
+- 对比：**早期 Shenandoah 用 Brooks 指针（对象头加转发字段），JDK 13 起改为读屏障（load-reference barrier，JDK-8224584 已去掉转发字段字）**，与 ZGC 染色指针是两条技术路线。
 
 ### 3.6 收集器对比与选型
 
@@ -260,7 +260,7 @@ G1 的「可预测停顿」本质是**空间换时间**：Region 细粒度让 GC
 | 维度 | Parallel | CMS | G1 | ZGC | Shenandoah |
 |---|---|---|---|---|---|
 | 目标 | 吞吐优先 | 低停顿 | 可预测停顿 | 超低停顿 | 超低停顿 |
-| 算法 | 复制+标记整理 | 标记清除 | Region 复制 | 染色指针+读屏障 | Brooks 指针 |
+| 算法 | 复制+标记整理 | 标记清除 | Region 复制 | 染色指针+读屏障 | 读屏障（早期 Brooks 指针） |
 | 并发阶段 | 无 | 标记/清除 | 标记 | 标记/转移/重映射 | 标记/转移 |
 | 碎片 | 无 | 有 | 无 | 无 | 无 |
 | 适用堆 | 中小堆 | 中小堆（已移除） | 中大型堆 | 超大堆 | 大堆 |
@@ -272,10 +272,10 @@ G1 的「可预测停顿」本质是**空间换时间**：Region 细粒度让 GC
 
 ```mermaid
 flowchart TD
-    Start["GC 收集器选型"] --> Q1{堆大小与目标?}
+    Start["GC 收集器选型"] --> Q1{"堆大小与目标?"}
     Q1 -- 中小堆 + 吞吐优先<br/>批量计算 --> Parallel["Parallel<br/>复制 + 标记整理<br/>JDK 8 默认 无并发阶段"]
     Q1 -- 中大型堆 + 停顿敏感<br/>4GB 以上 --> G1["G1<br/>Region 复制 + SATB 并发标记<br/>停顿预测模型<br/>JDK 9+ 默认 / 27 全环境默认"]
-    Q1 -- 超大堆 + 亚毫秒停顿<br/>TB 级 --> Q2{可接受更高 CPU?}
+    Q1 -- 超大堆 + 亚毫秒停顿<br/>TB 级 --> Q2{"可接受更高 CPU?"}
     Q2 -- 是 --> ZGC["ZGC<br/>染色指针 + 读屏障<br/>并发转移 停顿 1ms 内"]
     Q2 -- 否 --> G1
     Q1 -- 云原生容器多实例 --> G1S["每实例 G1 小堆<br/>少用超大堆"]
@@ -388,8 +388,8 @@ JDK 8 默认开启分层编译，解释器 + 两层编译器协作：
 
 ```mermaid
 flowchart TD
-    OOM["线上 OOM 报错<br/>先保命:确认类型与触发点<br/>补开 HeapDumpOnOutOfMemoryError"] --> Type{OOM 类型?}
-    Type -- Java heap space<br/>或 GC overhead --> Q1{jstat GC 曲线走势?}
+    OOM["线上 OOM 报错<br/>先保命:确认类型与触发点<br/>补开 HeapDumpOnOutOfMemoryError"] --> Type{"OOM 类型?"}
+    Type -- Java heap space<br/>或 GC overhead --> Q1{"jstat GC 曲线走势?"}
     Q1 -- 老年代持续攀升<br/>只增不减 --> Leak["内存泄漏<br/>jmap -dump 堆转储<br/>MAT 支配树找引用链<br/>谁持有它"]
     Q1 -- 涨到平台期稳定 --> Cap["容量/峰值问题<br/>jmap -histo 看对象构成<br/>优化对象或调堆"]
     Type -- Metaspace --> Cl["动态生成类失控<br/>jmap -clstats 查类加载器数量<br/>CGLIB/热部署/反射 三源头"]

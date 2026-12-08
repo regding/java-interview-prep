@@ -53,7 +53,7 @@ Consumer Group（组内消费者瓜分分区；组间互不影响，各自独立
 - 0.8：依赖 ZooKeeper，消费位移存 ZK（后改存 Kafka 内部主题）；
 - 0.11：幂等生产者、事务 API、leader epoch（解决 HW 截断丢数据）；
 - 2.4：粘性分区（sticky partitioner）、增量式 rebalance（cooperative sticky）；
-- 2.8 起：KRaft（内置 Raft quorum 替代 ZooKeeper）逐步可用，3.3 起生产可用，**4.0 彻底移除 ZooKeeper**（2025-03-18 GA，KIP-833）。
+- 2.8 起：KRaft（内置 Raft quorum 替代 ZooKeeper）逐步可用，**3.3 KRaft 生产就绪（KIP-833）**，**4.0 起只支持 KRaft、彻底移除 ZooKeeper**（2025-03-18 GA，依据 KIP-500 系列与 3.9 发布公告）。
 - **4.x 演进（2026-11 核实，最新 4.4.0）**：4.0 还带来 **KIP-848 下一代消费组 Rebalance 协议 GA**（broker 端默认启用，client 需 `group.protocol=consumer` 显式开启，升级定版后集群不可回退旧协议）与 **Java 基线提升（client/Streams 需 Java 11，broker/Connect/tools 需 Java 17）**；4.1（2025-09）Queues for Kafka（KIP-932，队列语义）进入 preview；4.2（2026-02）**Share Groups 生产可用**（RENEW ack 类型、自适应批量——Kafka 正式具备队列语义）并支持 Java 25；4.3（2026-05）分层存储增强与 broker cordon 缩容编排（KIP-1066）；**4.4（2026-10-13 GA）Share Groups 补齐死信队列（DLQ）、KIP-1170 统一集群元数据引导、Streams 拓扑描述插件**。遗留 3.x 仍有维护线（3.9.x），面向未完成迁移的用户。
 
 ### 1.3 一条消息的一生（全链路时序）
@@ -98,8 +98,8 @@ sequenceDiagram
 ### 本节高频面试题
 
 **Q1：为什么 Kafka 的 follower 不参与读？**
-解答：设计取舍：保证「同一分区所有消费者看到一致的数据视图」（读 leader 天然一致，无需像 ES 那样等副本追上）；同时把读放大问题转移到存储层解决——Kafka 用页缓存 + 零拷贝让单机读吞吐足够高，不需要副本分担读。对比：ES 副本参与搜索是"读写分离 + 读扩展"，Kafka 是"主读 + 极致单机吞吐"，两种模型由存储介质特性决定。
-面试官追问：那 Kafka 怎么扩展读能力？——答：加分区（分区是并行单位）、加消费组（不同组各消费全量）、或者加 topic 副本数其实不提升读吞吐（follower 不服务读）。读扩展的本质是"增加分区数 + 增加消费者"，分区数上限由数据量与 broker 数决定。
+解答：设计取舍：保证「同一分区所有消费者看到一致的数据视图」（读 leader 天然一致，无需像 ES 那样等副本追上）；同时把读放大问题转移到存储层解决——Kafka 用页缓存 + 零拷贝让单机读吞吐足够高，不需要副本分担读。对比：ES 副本参与搜索是"读写分离 + 读扩展"，Kafka 是"主读 + 极致单机吞吐"，两种模型由存储介质特性决定。补充：默认确实只从 leader 读，但 2.4+ 的 KIP-392 允许 `client.rack` + rack-aware replica selector 让消费者就近读同机架副本。
+面试官追问：那 Kafka 怎么扩展读能力？——答：加分区（分区是并行单位）、加消费组（不同组各消费全量）、或者加 topic 副本数其实不提升读吞吐（默认只从 leader 读，2.4+ KIP-392 就近读 follower 时才由副本分担）。读扩展的本质是"增加分区数 + 增加消费者"，分区数上限由数据量与 broker 数决定。
 
 ---
 
@@ -156,15 +156,15 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    A["follower 定期从 leader 拉取数据"] --> B{落后超过<br/>replica.lag.time.max.ms 默认30s?}
+    A["follower 定期从 leader 拉取数据"] --> B{"落后超过<br/>replica.lag.time.max.ms 默认30s?"}
     B -- 否 --> C["留在 ISR 正常同步"]
     B -- 是 --> D["从 ISR 中踢出该慢副本"]
-    D --> E{ISR 数量低于 min.insync.replicas?}
+    D --> E{"ISR 数量低于 min.insync.replicas?"}
     E -- 是 --> F["broker 拒绝写入<br/>NotEnoughReplicasException"]
     E -- 否 --> G["继续接受写入 只等 ISR 内副本确认"]
     C --> H["leader 推进 HW<br/>HW = ISR 中最小的 LEO"]
     H --> I["消费者只能读到 HW 之前的数据"]
-    D --> J{慢副本重新追上?}
+    D --> J{"慢副本重新追上?"}
     J -- 是 --> K["重新加回 ISR"]
     J -- 否 --> D
 ```
@@ -283,7 +283,7 @@ flowchart TD
     C --> F
     D --> F
     E --> F
-    F --> G{rebalance 协议}
+    F --> G{"rebalance 协议"}
     G -- EAGER 旧协议 --> H["全体消费者停止消费<br/>stop-the-world"]
     G -- COOPERATIVE 2.4+ --> I["增量协作 只回收需要重分配的分区"]
     H --> J["组内 leader 计算新分配<br/>range / roundrobin / sticky"]
@@ -363,7 +363,7 @@ flowchart TD
         P2 --> P3["幂等生产者 PID + seq 防重试重复"]
         P3 --> P4["发送失败兜底 本地消息表 / Outbox"]
     end
-    subgraph Broker 侧
+    subgraph "Broker 侧"
         B1["replication.factor=3 三副本"] --> B2["min.insync.replicas=2 ISR 不足拒绝写入"]
         B2 --> B3["unclean.leader.election.enable=false<br/>禁止落后副本当选"]
     end
@@ -522,7 +522,7 @@ flowchart TD
 解答：对比三个数：**生产速率**（BrokerTopicMetrics 的 MessagesInPerSec，同比/环比）→ **消费速率**（消费组 records-consumed-rate）→ **lag 增长速率**。生产没涨、lag 在涨 → 消费变慢：查消费者 CPU/GC、下游 RPC 超时（超时重试放大是最常见元凶）、线程池/连接池打满、是否刚发生过 rebalance（分配抖动）；生产涨了 → 容量问题：按 Q11 三板斧治理。加分：**告警分级**——lag 超过"正常处理时间 × 2"告警、超过"业务容忍时间"紧急，别只看 lag 绝对值。
 
 **Q27：业务要"重放昨天 10 点的消息"，怎么做？有什么风险？**
-解答：`kafka-consumer-groups.sh --reset-offsets --to-datetime "昨天 10:00"`（或按 offset 重置）→ 消费组从指定时间点重新消费。风险与对策：(1) **重复**：重放期间业务必须幂等（重放 = 主动制造重复消费）；(2) **影响面**：重置是组级别的，同组其他消费者一起回溯，要评估下游压力；(3) **并发冲突**：重放的消息与实时消息可能交错（旧数据覆盖新数据）——用"时间戳/版本号校验"或"只重放到临时消费组 + 对账落库"更安全。面试结论：**重放是 MQ 的杀手锏（RocketMQ/RabbitMQ 做不到这种程度），但要用"临时组 + 幂等 + 对账"三个保险丝**。
+解答：`kafka-consumer-groups.sh --reset-offsets --to-datetime "昨天 10:00"`（或按 offset 重置）→ 消费组从指定时间点重新消费。风险与对策：(1) **重复**：重放期间业务必须幂等（重放 = 主动制造重复消费）；(2) **影响面**：重置是组级别的，同组其他消费者一起回溯，要评估下游压力；(3) **并发冲突**：重放的消息与实时消息可能交错（旧数据覆盖新数据）——用"时间戳/版本号校验"或"只重放到临时消费组 + 对账落库"更安全。面试结论：**重放是 MQ 的杀手锏（RocketMQ 也有 `mqadmin resetOffsetByTime` 按时间回拨位点，见 09 章；RabbitMQ 无内建回拨，需业务侧记录/重放），但要用"临时组 + 幂等 + 对账"三个保险丝**。
 
 ---
 
@@ -536,7 +536,7 @@ flowchart TD
 
 | 考点 | 一句话要点 |
 |---|---|
-| 架构 | Broker/Topic/Partition/消费组；分区是并行与顺序的单位；follower 只备份不服务读 |
+| 架构 | Broker/Topic/Partition/消费组；分区是并行与顺序的单位；follower 默认只备份，2.4+ KIP-392 可就近读 |
 | 存储 | log segment（1GB 滚动）+ 稀疏索引（4KB 一条）；无单条删除，过期删整个 segment |
 | 吞吐三支柱 | 顺序写 + 页缓存（不占 JVM 堆）+ 零拷贝 sendfile；批量与压缩再放大 |
 | ISR/HW/LEO | ISR=30s 内同步的副本；HW=ISR 最小 LEO，消费者只见 HW 前；leader epoch 修复截断丢数据 |

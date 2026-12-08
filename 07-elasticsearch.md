@@ -35,7 +35,7 @@
 ### 1.1 文档、索引、分片与副本
 
 - **文档（Document）**：ES 存储与检索的最小单位，JSON 结构，对应 MySQL 的一行（但 schema-free，靠 mapping 约束）。
-- **索引（Index）**：同类文档的集合，对应 MySQL 的一张表。**7.0 起一个索引只能有一个 mapping type**（type 在 6.x 废弃、8.x 移除），因为同索引多 type 共享 Lucene 段、字段冲突难处理，官方顺势砍掉。
+- **索引（Index）**：同类文档的集合，对应 MySQL 的一张表。**7.0 起一个索引只能有一个 mapping type**（type 在 6.x 弃用、7.0 移除），因为同索引多 type 共享 Lucene 段、字段冲突难处理，官方顺势砍掉。
 - **分片（Shard）**：一个索引被切分为多个分片，**每个分片是一个独立的 Lucene 索引**（完整的倒排索引 + 正排存储）。分片是 ES 并行与分布的基本单位：查询广播到全部分片并行执行，写入路由到单个分片。
 - **副本（Replica）**：主分片的完整拷贝。副本分片**只写不读？错——查询时副本同样参与搜索**（协调节点把请求广播到主分片+副本分片，谁快用谁的结果，天然负载均衡）。副本数量可以动态调整，主分片数量建索引后不可改。
 
@@ -48,9 +48,9 @@
 | 2.x | Zen discovery 时代，`minimum_master_nodes` 手配防脑裂 |
 | 5.x | 默认 5 主分片；BM25 取代 TF-IDF；tiered merge 默认 |
 | 6.x | mapping type 开始废弃（单索引单 type）；ILM 雏形（6.6） |
-| 7.x | type 移除；默认 1 主分片；voting configuration 重构选举；CCR GA；G1 默认 GC |
-| 8.x | `minimum_master_nodes` 彻底移除；内置安全（TLS/认证默认开启） |
-| 9.x | **Lucene 10**；**BBQ 向量量化 GA 并自 9.1 起成为 ≥384 维默认**（+ACORN 过滤向量检索）；捆绑 JDK 24（TLS_RSA 套件被移除）；ES\|QL 持续增强（LOOKUP JOIN 等）；**升级必须先到 8.18 桥接版再整群重启**（2026-11 核实：当前 9.5.7——9.5 线 2026-10 起；9.4 维护线 9.4.10） |
+| 7.x | mapping type 移除（6.x 弃用、7.0 移除）；`minimum_master_nodes` 在 7.0 移除、由 cluster bootstrap 接管；默认 1 主分片；voting configuration 重构选举；CCR GA；G1 默认 GC |
+| 8.x | 内置安全（TLS/认证默认开启） |
+| 9.x | **Lucene 10**；**BBQ 向量量化 GA 并自 9.1 起成为 ≥384 维默认**（+ACORN 过滤向量检索）；捆绑 JDK 24（TLS_RSA 套件被移除）；ES\|QL 持续增强（LOOKUP JOIN 等）；**升级必须先到 8.18 桥接版再整群重启**（2026-12-08 核实：当前 9.6.0——2026-12-07 发布；9.5 维护线 9.5.7；9.4 维护线 9.4.10） |
 
 ### 1.2 倒排索引原理
 
@@ -109,7 +109,7 @@ Postings List（倒排列表，磁盘）
    → 转发到主分片所在节点
    → 主分片：写入 Lucene 内存 buffer + translog
    → 并行复制到所有副本分片（in-sync 集合内）
-   → 副本确认后主分片返回客户端成功
+   → 默认主分片写成功即返回（`wait_for_active_shards=all` 时才等副本确认）
 ```
 
 要点：
@@ -141,13 +141,13 @@ flowchart TD
     D --> E["主分片写入内存 buffer + 追加 translog"]
     E --> F["translog 刷盘<br/>durability=request 每个请求 fsync"]
     F --> G["并行复制到全部副本分片 in-sync 集合"]
-    G --> H{wait_for_active_shards 确认策略}
+    G --> H{"wait_for_active_shards 确认策略"}
     H -- 默认 1：主分片成功即可 --> I["返回客户端写入成功"]
     H -- all：等所有副本确认 --> I
-    I --> J{到达 refresh 时机 默认 1s?}
+    I --> J{"到达 refresh 时机 默认 1s?"}
     J -- 是 --> K["生成不可变 segment 进 page cache<br/>可搜索 近实时"]
     J -- 否 --> L["继续留在内存 buffer"]
-    K --> M{到达 flush 时机 30min 或 translog 512MB?}
+    K --> M{"到达 flush 时机 30min 或 translog 512MB?"}
     M -- 是 --> N["segment fsync 落盘 + commit point<br/>清空 translog 持久化完成"]
     M -- 否 --> K
 ```
@@ -226,7 +226,7 @@ flowchart TD
 | from+size | 每分片取 from+size 条归并 | 简单、支持随机跳页 | 上限 10000（max_result_window）；深翻页内存/CPU 爆炸 | 前几页 |
 | scroll | 首次查询生成**快照**（search context，默认存活 1 分钟，可续期），后续按游标取 | 海量导出稳定、一致快照 | 快照占用堆内存；**不是实时数据**；不支持跳页 | 全量导出、reindex |
 | search_after | 用上一页最后一条的排序值作为起点继续查 | 实时、无快照开销、支持深度翻页 | **排序字段必须唯一**（加 _id/_shard_doc tiebreaker）；只能向后翻 | 实时分页/滚动加载 |
-| PIT（7.10+） | Point In Time：先建时间点快照句柄，search_after 在 PIT 上翻页 | 分片视图一致 + 实时追加可见 | 需要维护 PIT 生命周期（keep_alive） | 替代 scroll 的推荐姿势 |
+| PIT（7.10+） | Point In Time：先建时间点快照句柄，search_after 在 PIT 上翻页 | 发起时刻的固定快照视图；该 PIT 之后新增的文档不可见（需重建 PIT） | 需要维护 PIT 生命周期（keep_alive） | 替代 scroll 的推荐姿势 |
 
 **为什么 search_after 快**：它把"深度"转化为"每次只取 size 条"——第 100 万页时 from+size 每分片要取 100 万+条，search_after 每分片只取 size 条，代价是不能随机跳页。**面试结论**：有翻页需求的业务，滚动加载用 search_after+PIT；导出用 scroll；随机跳页超过 1 万条的场景就该反思产品设计了（或上聚合/过滤降维）。
 
@@ -234,13 +234,13 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A{分页需求} --> B{需要随机跳页?}
-    B -- 是 --> C{页码深度超过 1 万条?}
+    A{"分页需求"} --> B{"需要随机跳页?"}
+    B -- 是 --> C{"页码深度超过 1 万条?"}
     C -- 否 --> D["from+size 常规翻页<br/>受 max_result_window 限制"]
     C -- 是 --> E["反思产品设计<br/>用过滤/聚合降维或改滚动加载"]
-    B -- 否 --> F{需要导出数据快照?}
+    B -- 否 --> F{"需要导出数据快照?"}
     F -- 是 --> G["scroll 游标<br/>快照一致性 1 分钟可续期 只配导出"]
-    F -- 否 --> H{实时滚动加载?}
+    F -- 否 --> H{"实时滚动加载?"}
     H -- 是 --> I["search_after + PIT<br/>排序字段加 _shard_doc 保证唯一"]
     H -- 否 --> D
 ```
@@ -283,7 +283,7 @@ ES 的三层缓存，很多人只听说过名字，要能讲清各自缓存什�
 ### 4.2 脑裂与 discovery 的演进（必考题）
 
 - **脑裂（split brain）**：网络分区后集群分裂成两个"都认为自己是主"的部分，各自接受写入 → 数据分叉。老版本（Zen discovery）的解法是**法定人数**：`discovery.zen.minimum_master_nodes = (master-eligible 节点数 / 2) + 1`，候选主节点数不足法定人数时拒绝当选、降级为候选。经典事故：3 个 master-eligible 节点设了 2，网络抖动 + 参数配错 → 两个小集群各自选主 → 数据分叉无法合并。
-- **7.x 起重构为基于 quorum 的 voting configuration**：每个 master-eligible 节点在集群状态里保存一份"投票配置"（voting config），选举需要 `(voting 节点数 / 2) + 1` 票；新增/移除节点要显式调整 voting config（`voting_config_exclusions`）。`minimum_master_nodes` 在 8.x 彻底移除。
+- **7.x 起重构为基于 quorum 的 voting configuration**：每个 master-eligible 节点在集群状态里保存一份"投票配置"（voting config），选举需要 `(voting 节点数 / 2) + 1` 票；新增/移除节点要显式调整 voting config（`voting_config_exclusions`）。`minimum_master_nodes` 在 7.0 即被移除，由 cluster bootstrap 接管。
 - **7.x 配置项**：`discovery.seed_hosts`（种子节点列表）+ `cluster.initial_master_nodes`（**首次**集群引导时声明谁参与选举，之后不再需要）。
 - **master 职责**：集群元数据管理、分片分配决策、索引创建/删除；master 不转发数据请求（数据走数据节点），所以 master 压力小，但**选举期间集群只读**——这就是为什么要 3 个 master-eligible 节点（奇数，容忍 1 台故障）。
 
@@ -534,7 +534,7 @@ sequenceDiagram
 | 评分 | BM25（k1=1.2, b=0.75）5.0 起默认，TF 饱和 + 长度归一化 |
 | 深分页 | from+size ≤1 万；scroll 只配导出快照；search_after+PIT 实时翻页且排序需唯一 tiebreaker |
 | query-then-fetch | 每分片取 from+size 条归并排序 → 再 fetch _source；深翻页慢的根源 |
-| 脑裂 | 老：minimum_master_nodes=n/2+1；7.x voting configuration 多数票；8.x 移除该参数 |
+| 脑裂 | 老：minimum_master_nodes=n/2+1；7.0 移除该参数、改由 voting configuration 多数票 + cluster bootstrap |
 | 分片分配 | 主副本不同节点、磁盘水位 85/90/95%（95% 只读 flood）；awareness 跨故障域 |
 | 副本/容灾 | 副本参与读；CCR 跨集群单向复制（translog 重放）；快照兜底 |
 | mapping 铁律 | 显式 mapping、keyword vs text 分清、关 norms/doc_values、业务主键做 _id |

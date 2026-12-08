@@ -130,7 +130,7 @@ sequenceDiagram
 flowchart TD
     A["ServiceConfig.export<br/>Spring 容器启动时触发"] --> B["检查配置: 接口/实现/注册中心"]
     B --> C["组装服务 URL<br/>dubbo://ip:port/接口?version&group&timeout..."]
-    C --> D{是否本地引用}
+    C --> D{"是否本地引用"}
     D -->|是| E["本地暴露: injvm:// 协议<br/>注册到本地内存, 不走网络"]
     D -->|否| F["远程暴露: 打开 Netty 端口<br/>构建 Invoker → Exporter"]
     F --> G["向注册中心注册 URL<br/>带 weight/owner/application 元数据"]
@@ -217,7 +217,7 @@ flowchart TD
 - **应用级服务发现**：2.x 的「接口级注册」在服务多时爆炸（接口数 × 实例数），3.x 改为「**应用级注册 + 接口映射**」（应用名 ↔ 接口列表），注册数据量降一个数量级，**适配 Nacos 等云原生注册中心**；
 - **Triple 协议**：基于 HTTP/2 + gRPC 兼容，支持**流式调用**（客户端流/服务端流/双向流）、跨语言（gRPC 生态互调），向云原生靠拢；
 - **Mesh 化**：支持 Service Mesh 数据面（Triple 协议天然适配），Proxyless 模式——Dubbo 3 是「从 RPC 框架向云原生服务框架演进」的答卷。
-- **版本现状（2026-11 核实）**：稳定线最新 **3.3.7**（2026-11-07），3.2 维护线到 3.2.20；官方 Roadmap 明确 **3.3 起 Dubbo3 进入长期稳定维护阶段**（只做稳定性不加新功能），「Dubbo4」仅为探索方向、**Maven Central 无任何 4.x 版本**——面试别把 4.0 当已发布事实。Triple 协议与 rest 的整合是 3.3 内部演进项。
+- **版本现状（2026-11 核实）**：稳定线最新 **3.3.7**（2026-10-26），3.2 维护线到 3.2.20；官方 Roadmap 明确 **3.3 起 Dubbo3 进入长期稳定维护阶段**（只做稳定性不加新功能），「Dubbo4」仅为探索方向、**Maven Central 无任何 4.x 版本**——面试别把 4.0 当已发布事实。Triple 协议与 rest 的整合是 3.3 内部演进项。
 
 ### 5.3 与 Spring Cloud 对比选型
 
@@ -279,7 +279,7 @@ flowchart TD
     C -->|分配| WN
     W1 --> E["epoll 等待就绪事件"]
     E --> F["读请求 → 解析"]
-    F --> G{静态文件 or 反向代理}
+    F --> G{"静态文件 or 反向代理"}
     G -->|静态| H["sendfile 直接发文件"]
     G -->|反代| I["与 upstream 建连转发<br/>proxy_cache/gzip 处理"]
     H --> J["写响应"]
@@ -381,7 +381,7 @@ flowchart TD
 
 - nginx 层能做的：**请求方法白名单**（只允许 GET/POST）、**URL 黑名单/正则拦截**（敏感路径）、**参数长度与数量上限**（防超长参数攻击）、**限速限连**（防 CC）、**隐藏版本号**（`server_tokens off`）、**限制上传大小**（`client_max_body_size`）、**UA 黑名单**；
 - 进阶：**OpenResty（nginx + Lua）** 做动态 WAF：请求体检查、SQL 注入/XSS 关键词过滤、动态 IP 封禁（配合 lua_shared_dict 计数）、频率指纹（同 UA+IP 组合）；
-- 专业 WAF：ModSecurity（nginx 版已停止维护，注意现状）、云 WAF（阿里云/腾讯云）、自研边缘 WAF——**nginx 是 WAF 的载体，不是 WAF 本身**；
+- 专业 WAF：ModSecurity（现由 OWASP 维护，NGINX 场景用 libModSecurity v3 + ModSecurity-nginx connector，注意区分 v2 独立模块与 v3 connector）、云 WAF（阿里云/腾讯云）、自研边缘 WAF——**nginx 是 WAF 的载体，不是 WAF 本身**；
 - 分层：**接入层（nginx 限流限速）→ WAF 层（内容检测）→ 应用层（业务风控）**——单层防护都是纸糊的。
 
 ### 本节高频面试题

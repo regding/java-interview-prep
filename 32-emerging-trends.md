@@ -7,7 +7,7 @@
 
 **📌 本章速览：核心要点**
 
-1. **虚拟线程不是银弹**：JDK 24（JEP 491）修复了 `synchronized` 导致的 pinning，但 **IO 密集型**才收益显著，**CPU 密集型 / 大量 native 栈帧 / `synchronized` 内长时间阻塞**仍会 pin；迁移套路是"先把线程池换成 `Executors.newVirtualThreadPerTaskExecutor()`，再用 JFR 看 `jdk.VirtualThreadPinned` 事件收尾"，而不是直接全量替换；
+1. **虚拟线程不是银弹**：JDK 24（JEP 491）修复了 `synchronized` 导致的 pinning——**24+ 在 `synchronized` 方法/块内阻塞不再 pin 载体线程**，现在仍会 pin 的是 **native 方法 / JNI / FFM 调用期间**；但收益仍 **IO 密集型才显著**，**CPU 密集型**只是不 pin 而已、省不掉算力，**长锁**虽不 pin 却会长时间占住锁与吞吐，照样要优化；迁移套路是"先把线程池换成 `Executors.newVirtualThreadPerTaskExecutor()`，再用 JFR 看 `jdk.VirtualThreadPinned` 事件收尾"，而不是直接全量替换；
 2. **AI 编码助手是"结对程序员"不是"代写"**：资深用法是让它做样板生成、测试补全、代码审查、重构建议，关键决策与架构仍由人把控；面试要能讲清"我怎么 review AI 生成的代码、怎么防止它引入隐性 bug"；
 3. **可观测性正在从"埋点 + 日志"走向"标准协议 + 内核态 + 持续剖析"**：OpenTelemetry 已成事实标准（trace/metric/log 统一）；eBPF 让无侵入的内核级观测成为可能；持续剖析（Continuous Profiling）把"上线后才发现慢"变成"实时火焰图"；
 4. **Java + AI 的工程范式是"门面 + 工具调用 + RAG"**，MCP（Model Context Protocol）把"模型连工具"标准化（2024-11 初版、2025-06 修订），让 Agent 复用同一套工具协议，避免每个模型各写一套适配器；**Spring AI 已到 2.1.0（2026-11 GA，Boot 4 世代；1.1.x 对应 Boot 3.5）**，MCP Java SDK 当前 2.2.0（2026-06 GA 2.0，Streamable HTTP 优先、SSE 弃用；**2.2 新增 2026-07-28 规范的 stateless modern 协议**：重做 Streamable HTTP、彻底去会话，位于 `io.modelcontextprotocol.modern`）；
@@ -34,7 +34,7 @@
 - **收益场景**：IO 密集型、并发连接多但每个请求阻塞时间短（Web 服务、RPC 网关、消息消费）。虚拟线程让"一个请求一个线程"的写法在百万级并发下依然廉价（载体线程只是平台线程，数量≈CPU 核数）。
 - **无效甚至有害场景**：
   - **CPU 密集型**：虚拟线程不增加算力，反而因调度增加开销；
-  - **`synchronized` 内长时间阻塞**：JDK 24 前会 **pinning**（载体线程被钉死，虚拟线程无法卸载，退化为平台线程阻塞）；JDK 24（JEP 491）已修复 `synchronized` 的 pinning，但 **`ReentrantLock` 之外的 native 方法 / JNI / 第三方库里的 `synchronized` 长时间持有**仍可能 pin；
+  - **`synchronized` 内长时间阻塞**：JDK 24 前会 **pinning**（载体线程被钉死，虚拟线程无法卸载，退化为平台线程阻塞）；**JDK 24（JEP 491）起 `synchronized` 内的阻塞已不再 pin**——现在仍会 pin 的只剩 **native 方法 / JNI / FFM 调用期间**；但长锁虽不 pin，仍会长时间占住锁与吞吐，依然应换 `ReentrantLock`（可超时、可中断）；
   - **大量 `ThreadLocal` 滥用**：虚拟线程数量巨大，ThreadLocal 内存放大明显，应改用 **ScopedValue**（见 §5）。
 
 ### 1.2 迁移套路（面试能讲清步骤）
@@ -52,9 +52,9 @@
 ### 1.3 面试高频题
 
 **Q1：虚拟线程是不是越多越好？会不会 OOM？**
-解答：虚拟线程本身内存开销极小（栈初始几 KB，按需增长），但**每个虚拟线程仍持有一个任务的对象图 + 可能的 ThreadLocal**，数量无节制仍会吃内存；更要警惕"虚拟线程里套 synchronized 长阻塞"导致载体线程被钉满、平台线程池耗尽——表现像"线程池打满"而不是"虚拟线程廉价"。结论：虚拟线程解放的是**并发数量的上限**，不是让你放弃对阻塞点、ThreadLocal、外部连接池的治理。
+解答：虚拟线程本身内存开销极小（栈初始几 KB，按需增长），但**每个虚拟线程仍持有一个任务的对象图 + 可能的 ThreadLocal**，数量无节制仍会吃内存；更要警惕「虚拟线程里套长阻塞」——native/JNI/FFM 调用会 **pin** 载体线程（`synchronized` 长阻塞自 JDK 24 起已不 pin，但仍会长时间占住锁），载体被打满后表现像"线程池打满"而不是"虚拟线程廉价"。结论：虚拟线程解放的是**并发数量的上限**，不是让你放弃对阻塞点、ThreadLocal、外部连接池的治理。
 
-面试官追问：怎么定位「上了虚拟线程反而变慢」？——先看 JFR 的 `jdk.VirtualThreadPinned` 事件找 pin 点（native 调用/synchronized 长阻塞），再看载体线程数是否被打满；多数案例根因是「虚拟线程里跑了 CPU 密集任务」或「连接池没跟着扩」——虚拟线程放大的是并发请求量，下游连接池反而更早成为瓶颈。
+面试官追问：怎么定位「上了虚拟线程反而变慢」？——先看 JFR 的 `jdk.VirtualThreadPinned` 事件找 pin 点（主要是 native/JNI/FFM 调用；`synchronized` 内阻塞自 JDK 24 已不 pin），再看载体线程数是否被打满；多数案例根因是「虚拟线程里跑了 CPU 密集任务」或「连接池没跟着扩」——虚拟线程放大的是并发请求量，下游连接池反而更早成为瓶颈。
 
 **Q2：虚拟线程和响应式（WebFlux / Project Reactor）怎么选？**
 解答：两者目标都是"高并发下少占平台线程"，路径相反——虚拟线程是**把阻塞写法变廉价**（沿用命令式代码），响应式是**把阻塞消除**（全异步、背压、算子链）。选虚拟线程：团队熟悉命令式、IO 密集、不想引入响应式学习曲线；选响应式：需要背压精细控制、流式处理、与响应式生态（R2DBC / Kafka Reactive）深度整合。注意：**Spring Boot 3.2+ 已支持虚拟线程执行器**（`spring.threads.virtual.enabled=true` 让 Tomcat/Spring MVC 用虚拟线程处理请求），很多场景下虚拟线程能替代响应式达到相似并发收益，且代码更易懂——这也是近年"响应式退热、虚拟线程升温"的原因。
@@ -128,7 +128,7 @@
 ### 4.2 MCP（Model Context Protocol）
 
 - **是什么**：Anthropic 提出的开放协议，**标准化"模型如何连接外部工具与数据源"**——类似"AI 世界的 USB-C"，让任何模型、任何工具都能即插即用，不必为每个模型各写一套适配器；
-- **版本**：**2024-11-05 初版规范发布，2025-06-18 重大修订**（引入更清晰的传输层、流式、Auth 规范）；**MCP Java SDK 已到 2.0（2026-06-11 GA）**——对齐 2025-11-25 规范，**Streamable HTTP 成为优先传输、SSE 传输弃用**，1.x/0.x 转维护线；
+- **版本**：**2024-11-05 初版规范发布，2025-06-18 重大修订**（引入更清晰的传输层、流式、Auth 规范）；**MCP Java SDK 2.0（2026-06-11 GA）→ 当前 2.2.0**——2.0 对齐 2025-11-25 规范，**Streamable HTTP 成为优先传输、SSE 传输弃用**，1.x/0.x 转维护线；**2.2 新增 2026-07-28 规范的 stateless modern 协议**（重做 Streamable HTTP、彻底去会话，位于 `io.modelcontextprotocol.modern`）；
 - **为什么重要**：在没有 MCP 前，每接一个工具要写一次模型专属 glue code；MCP 让"工具提供方"和"模型使用方"解耦——工具按 MCP 暴露，模型按 MCP 调用，复用同一协议；
 - **Java 生态**：Spring AI / LangChain4j 均已支持 MCP client/server，可把现有 Spring Bean 直接暴露成 MCP 工具；
 - **面试落点**：能讲清"MCP 解决的是 AI 工具集成的标准化问题，类比 LSP 之于编辑器——让工具生态可组合"。
@@ -168,7 +168,7 @@
 | 27 | 2026-09-15 GA | **G1 全环境默认 GC（523）**、**紧凑对象头默认开启（534，对象头 96→64bit）**、TLS 1.3 后量子混合密钥交换（527）、JFR 进程内数据脱敏（536） | 结构化并发第 7 次（533）、Lazy Constants 第 3 次（531）、Primitive Types 第 5 次（532）、PEM 第 3 次（538）、Vector 第 12 孵化（537） | **JVMCI 整体移除**（JDK-8382582）、**`-noverify`/`-Xverify:none` 移除**（JDK-8373481）、`UseCompressedClassPointers` obsolete（JDK-8363996） |
 | 28（2027-03 预定） | **结构化并发转正（543）**、PEM 转正（542）、Generational Shenandoah 默认开启（535）、AOT 代码编译（544）、ZGC 自适应堆/更快启动（545/546） | **Value Objects 首次预览（401）**、Strict Field Init 预览（539）、Lazy Constants 第 4 次（547）、Simple JSON API 孵化（540）、Vector 第 13 孵化（548） | macOS/x64 端口进入弃用（541） |
 
-面试要点：**26/27 都没有把任何预览特性转正**；**JDK 28（2027-03）JEP 清单已定（2026-11 核实）**：结构化并发 **JEP 543 转正**、PEM 转正（542）、**JEP 401 Value Objects 首次预览**、Generational Shenandoah 默认开启（535）、AOT 代码编译（544）、Simple JSON API 孵化（540）；Valhalla 值类型 **JEP 401 已于 2026-07-31 合入 mainline**——"25/26/27 无值类，28 才有首个预览"，但 28 仍是预览，**预计 30+ 才可能 GA**（Brian Goetz："29 LTS 转正过于乐观"）；下一个 LTS 是 29（2027-09）。
+面试要点：**26/27 都没有把任何预览特性转正**；**JDK 28（2027-03）JEP 清单已定（2026-11 核实）**：结构化并发 **JEP 543 转正**、PEM 转正（542）、**JEP 401 Value Objects 首次预览**、Generational Shenandoah 默认开启（535）、AOT 代码编译（544）、Simple JSON API 孵化（540）；Valhalla 值类型 **JEP 401 已于 2026-07-31 合入 mainline**——"25/26/27 无值类，28 才有首个预览"，但 28 仍是预览，**GA 时间未定**（Brian Goetz 只表态过「29 就转正过于乐观」，未给出 30+ 的时间表）；下一个 LTS 是 29（2027-09）。
 
 ### 5.2 面试怎么答 Java 25（与 26/27）
 
@@ -214,7 +214,7 @@
 
 | 热点 | 必会要点 | 易错点 |
 |------|---------|--------|
-| 虚拟线程 | JDK 24 JEP 491 修 pinning；IO 密集才收益；迁移先换执行器再看 JFR | 误以为"虚拟线程万能"——CPU 密集/长阻塞仍无效 |
+| 虚拟线程 | JDK 24 JEP 491 起 `synchronized` 不再 pin；native/JNI/FFM 调用期间仍会 pin；IO 密集才收益；迁移先换执行器再看 JFR | 误以为"虚拟线程万能"——CPU 密集收益有限；仍把 `synchronized` 长阻塞当成 pin 源 |
 | AI 编码助手 | 杠杆而非代写；review 标准不降；关键路径要求测试 | 盲信 hallucinated API；安全/并发代码不复审 |
 | 可观测性 | OTel 统一 trace/metric/log；eBPF 补内核盲区；持续剖析常驻采样 | 只盯日志/CPU 曲线，不会用 trace+profiler 联动 |
 | MCP | 2024-11 初版 / 2025-06 修订；标准化"模型连工具" | 与 Function Calling 混淆（MCP 是协议层，FC 是模型能力） |

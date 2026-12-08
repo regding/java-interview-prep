@@ -62,7 +62,7 @@ Producer ──▶ Broker（主从一组，Master 负责读写，Slave 热备/�
   - **异步复制（ASYNC_MASTER）**：Master 落盘即返回，Slave 异步追——主挂可能丢少量消息，吞吐高；
 - **故障切换的演进（重点）**：
   - 4.5 之前：Master 挂掉后 **Slave 不会自动接管**（只能人工改配置/重启或通过客户端感知切换），这是老版本最大运维痛点；
-  - **4.5+ Dledger**：基于 Raft 的自动选主方案，broker 组内节点用 Raft 日志复制 + 选举，Master 挂后自动选出新 Master（秒级），写入走 Raft 半数确认；
+  - **4.5+ Dledger**：基于 Raft 的自动选主方案，broker 组内节点用 Raft 日志复制 + 选举，Master 挂后自动选出新 Master（秒级），写入走 Raft 半数确认；**注意 5.5.1 起官方已弃用（deprecate）遗留 Broker DLedger 模式，5.x 应改用 Controller 模式（内置选主与故障切换）**；
   - 注意：**普通主从 + 自动切换 ≠ 数据不丢**——异步复制模式下切换会丢 Slave 未追上的消息，同步双写 + Dledger 才能兼顾自动切换与不丢；
 - **刷盘模式**（见第 2 节）与复制模式组合成四象限：同步刷盘+同步复制（最稳、最慢）→ 异步刷盘+异步复制（最快、窗口最大），生产按对账容忍度选。
 
@@ -201,7 +201,7 @@ sequenceDiagram
         P->>B: ③ rollback 回滚
         B->>B: 半消息删除
     else ② ③ 之间崩溃或超时
-        B->>P: ④ 定时回查 checkLocalTransaction 60s 间隔
+        B->>P: ④ 定时回查 checkLocalTransaction（5.x 默认 30s / 4.x 默认 60s）
         P->>P: 查库确认事务结果 必须幂等
         P-->>B: 返回 COMMIT / ROLLBACK / UNKNOW
         B->>B: 按结果 commit 转正或 rollback 丢弃
@@ -242,7 +242,7 @@ sequenceDiagram
 
 ### 4.2 延迟消息：18 级延迟与实现
 
-- **18 个延迟级别**（`messageDelayLevel`，可配置）：1s 5s 10s 30s 1m 2m 3m 4m 5m 6m 7m 8m 9m 10m 20m 30m 1h 2h，对应 level 1~18（`setDelayTimeLevel(3)` = 10s）。**4.x 只能选预设级别，不能任意秒数**；**5.0.0 引入 Timer Message（RIP-28，`timerWheelEnable=true`，`timerMaxDelaySec=3600*24*3`，精度 `timerPrecisionMs=1000`），支持任意延迟时间**，不再受 18 级限制；
+- **18 个延迟级别**（`messageDelayLevel`，可配置）：1s 5s 10s 30s 1m 2m 3m 4m 5m 6m 7m 8m 9m 10m 20m 30m 1h 2h，对应 level 1~18（`setDelayTimeLevel(3)` = 10s）。**4.x 只能选预设级别，不能任意秒数**；**5.0.0 引入 Timer Message（RIP-28，`timerWheelEnable=true`，官方文档：**默认最长延迟 24 小时且不可更改**（Parameter limits），精度 `timerPrecisionMs=1000`），支持任意时刻投递**，不再受 18 级限制；
 - **实现原理（面试核心）**：延迟消息发送时**不直接进目标 topic**，而是写入专门的延迟 topic（`SCHEDULE_TOPIC_XXXX`，按延迟级别分 18 个 queue）；Broker 的 **ScheduleMessageService 定时任务**周期性扫描这些延迟队列，**到期的消息再投递到真实 topic 的 queue**——消费者感知不到延迟过程；
 - 为什么用"定时扫描"而不是"每条消息一个定时器"：延迟消息本质是**批量到期**（同级别的到期时间接近），轮询扫描 18 个队列的代价远小于海量定时器；级别粒度就是"时间桶"的粒度；
 - **时间轮（TimerWheel）的关联**：面试常把延迟消息与时间轮一起考——Netty 的 HashedWheelTimer 是通用时间轮实现（精度 = tick 粒度，适合大量短延迟任务）；RocketMQ 4.x 的 18 级方案本质是**静态时间桶 + 轮询**；5.0 的 Timer Message 用更精细的时间轮（`TimerWheel` 实现，默认精度 1s）支持任意时刻——讲清"时间桶 + 扫描投递"的主干即可，版本间实现细节差异不影响面试要点；
@@ -282,12 +282,12 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    A["消费者处理消息"] --> B{返回消费结果}
+    A["消费者处理消息"] --> B{"返回消费结果"}
     B -- CONSUME_SUCCESS --> C["位点推进 消费完成"]
-    B -- RECONSUME_LATER --> D{是否顺序消息?}
+    B -- RECONSUME_LATER --> D{"是否顺序消息?"}
     D -- 否 --> E["进入重试队列 %RETRY%group<br/>按延迟级别递增重投 1s→5s→...→2h"]
     D -- 是 --> F["原地阻塞重试 不跳队<br/>卡住整个队列 下游恢复后消化"]
-    E --> G{重试达到 16 次上限?}
+    E --> G{"重试达到 16 次上限?"}
     G -- 否 --> A
     G -- 是 --> H["进入死信队列 %DLQ%group"]
     H --> I["不再自动消费<br/>监控告警 + 人工介入 重投或修复"]
@@ -366,7 +366,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    P["Producer 生产者"] --> E{Exchange 交换机}
+    P["Producer 生产者"] --> E{"Exchange 交换机"}
     E -->|direct 精确匹配 routingKey| Q1["订单队列"]
     E -->|fanout 无视 key 广播| Q2["广播队列A"]
     E -->|fanout 无视 key 广播| Q3["广播队列B"]
@@ -523,10 +523,10 @@ flowchart TD
 |---|---|
 | NameServer | 无状态、节点间不通信、最终一致路由；broker 30s 心跳注册；挂掉不影响存量直连 |
 | 不用 ZK | 路由信息只要最终一致，ZK 的 CP 与运维成本是杀鸡用牛刀 |
-| 高可用 | 主从（同步双写/异步复制）+ 4.5+ Dledger Raft 自动选主；RPO 由复制模式决定 |
+| 高可用 | 主从（同步双写/异步复制）+ 4.5+ Dledger Raft 自动选主（5.5.1 起遗留 DLedger 弃用，5.x 用 Controller 模式）；RPO 由复制模式决定 |
 | 存储结构 | CommitLog 全量顺序写 + ConsumeQueue 20B 定长逻辑索引 + IndexFile 按 key 查 |
 | 刷盘/零拷贝 | 同步/异步刷盘；mmap 写 + 页缓存读 + sendfile；transientStorePoolEnable 堆外写 |
-| 事务消息 | 半消息不可见 → 本地事务 → commit/rollback；Broker 回查（60s/15 次）兜底 |
+| 事务消息 | 半消息不可见 → 本地事务 → commit/rollback；Broker 回查（5.x 默认 30s、4.x 默认 60s，最多 15 次）兜底 |
 | 本地消息表 | 同库事务 + 扫表投递 + 幂等标记；与半消息同思想，侵入更重 |
 | 顺序消息 | MessageQueueSelector 按业务键选 queue + 单线程消费；失败重试阻塞队列 |
 | 延迟消息 | 18 级（1s~2h）时间桶 + ScheduleMessageService 定时扫描转投 |

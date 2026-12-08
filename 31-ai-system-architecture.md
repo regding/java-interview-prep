@@ -61,12 +61,12 @@ flowchart LR
 | **量化（GPTQ/AWQ）** | 将 FP16 权重量化为 INT4/INT8 | 显存降低 2-4 倍，推理速度提升 1.5-3 倍 | 精度损失 1-3%（INT4 约 2%） |
 | **GGUF 量化** | CPU/GPU 混合推理的量化格式（llama.cpp） | 适合端侧部署，无需 GPU | 推理速度较慢 |
 | **Speculative Decoding** | 用小模型草拟多个 token，大模型批量验证 | 生成速度提升 2-3 倍 | 需要 draft model，实现复杂 |
-| **Continuous Batching** | 动态合并不同请求的 Decode 步骤 | 吞吐量提升 5-10 倍 | 调度逻辑复杂 |
+| **Continuous Batching** | 动态合并不同请求的 Decode 步骤 | 高并发下吞吐显著提升（幅度随负载与延迟目标而变） | 调度逻辑复杂 |
 | **Flash Attention** | IO-aware 的 Attention 算法，减少 HBM 访问 | 速度提升 2-4 倍，显存降低 | 需要特定硬件支持 |
 
 > **面试题 1：LLM 推理为什么是 Memory-bound 而不是 Compute-bound？**
 >
-> **答**：Decode 阶段每步只做一次矩阵-向量乘法（Q × K^T 和 softmax × V），计算量很小，但需要读取完整的 KV Cache（每层每个 head 都有 K 和 V 两个矩阵）。以 Llama-70B 为例，FP16 下 KV Cache 每 token 约 1MB，序列长度 4096 时 KV Cache 达 4GB——而 GPU（如 A100-80GB）的 HBM 带宽约 2TB/s，读取 KV Cache 需要 2ms，而矩阵乘法只需 0.1ms。**瓶颈在数据搬运而非计算**，这是 Memory-bound 的本质。
+> **答**：Decode 阶段每步只做一次矩阵-向量乘法（Q × K^T 和 softmax × V），计算量很小，但需要读取完整的 KV Cache（每层每个 head 都有 K 和 V 两个矩阵）。以 Llama-3-70B（GQA，8 个 KV 头）为例，FP16 下 KV Cache 每 token 约 0.31MB，序列长度 4096 时 KV Cache 约 1.3GB——而 GPU（如 A100-80GB）的 HBM 带宽约 2TB/s，读取 KV Cache 需要约 0.7ms，而矩阵乘法只需 0.1ms。**瓶颈在数据搬运而非计算**，这是 Memory-bound 的本质。
 
 ### 1.3 模型服务架构选型
 
@@ -107,7 +107,7 @@ flowchart TB
     style ModelStore fill:#1a1a2e,stroke:#16c79a,color:#e0e0e0
 ```
 
-- **vLLM** 是当前最主流的开源推理引擎，PagedAttention 消除了 KV Cache 内存碎片，Continuous Batching 实现了动态合并请求——在 LMSYS 排行榜上，同等硬件下 vLLM 吞吐量是 HuggingFace Transformers 的 10-24 倍；
+- **vLLM** 是当前最主流的开源推理引擎，PagedAttention 消除了 KV Cache 内存碎片，Continuous Batching 动态合并请求——在高并发在线推理下，其吞吐通常显著优于朴素的 HuggingFace Transformers serving（具体倍数随模型、硬件、请求长度分布与延迟目标变化很大，以自己的压测为准）；
 - **TensorRT-LLM** 适合对延迟有极致要求的场景（如实时对话），但部署复杂度高；
 - 生产环境推荐：**vLLM 做主力推理 + Triton 做多模型编排 + AI Gateway 统一入口**。
 
@@ -121,7 +121,7 @@ flowchart TB
 | **Expert Parallelism（EP）** | MoE 模型的专家分布在不同 GPU | Mixtral 等 MoE 模型 |
 
 - 实践：70B 模型用 TP=4（4 张 A100-80G），13B 用 TP=1，7B 用 INT4 量化后单卡即可；
-- **KV Cache 显存预估公式**：`KV_Cache_MB = 2 × num_layers × num_heads × head_dim × seq_len × batch_size × bytes_per_element`；例如 Llama-70B（80层、64头、128维、FP16），单 token KV Cache ≈ 1.25MB。
+- **KV Cache 显存预估公式**：`KV_Bytes = 2 × num_layers × num_kv_heads × head_dim × seq_len × batch_size × bytes_per_element`（结果是**字节**，÷1024² 才是 MiB）——注意 GQA/MQA 模型要用 **num_kv_heads（KV 头数）** 而不是注意力头数 num_heads；例如 Llama-3-70B（80 层、8 个 KV 头、head_dim 128、FP16）单 token ≈ 0.31MB，单请求 128K 上下文的 KV Cache 约 40GiB——这正是长上下文「吃显存」的原因。
 
 > **面试题 2：如何选择推理优化方案？**
 >
@@ -344,7 +344,7 @@ sequenceDiagram
 | **情景记忆（Episodic）** | 特定任务经历 | 向量数据库 + 时间戳 | 可检索 |
 | **语义记忆（Semantic）** | 提炼的知识/规则 | 知识图谱或文档 | 永久 |
 
-- **Context Window 管理**：LLM 上下文窗口有限（GPT-4o 128K，Claude 3.5 200K）——长对话需要压缩历史（摘要/滑动窗口）+ 检索相关历史（向量搜索）；
+- **Context Window 管理**：LLM 上下文窗口仍然有限（当前旗舰模型普遍在 200K~1M token 量级，且越界/超长会带来成本与延迟的急剧上升），并不能无脑塞下全部历史——长对话需要压缩历史（摘要/滑动窗口）+ 检索相关历史（向量搜索）；
 - **Memory Architecture 模式**：MemGPT 式的「虚拟内存」——类似 OS 的页表机制，LLM 自己决定哪些信息在「内存」（Context Window）里，哪些在「磁盘」（向量 DB）里。
 
 > **面试题 5：Agent 的 tool calling 失败怎么办？**
@@ -407,25 +407,40 @@ String result = agent.analyze("上个月的用户增长趋势如何？");
 **版本现状（2026-11 核实）**：Spring AI 1.0 GA（2025-05-20）→ 1.1 GA（2025-11-12，MCP 注解编程模型 `@McpTool`/`@McpResource`、prompt caching、thinking 模型支持）→ **2.0 GA（2026-06-12）→ 2.1.0 GA（2026-11-20，2.0 维护线 2.0.3；2.1 支持 2026-07-28 现代 MCP 协议）**，2.0 基线 Spring Boot 4.1 + Framework 7.0.9 + MCP Java SDK 2.0；**版本对应：Spring AI 1.x ↔ Boot 3.5，2.x ↔ Boot 4**。Spring AI 是 Spring 官方的 AI 抽象层，目标是**统一不同模型提供商的调用接口**；下列代码为 ChatClient/Advisor 通用写法（1.0 起延续到 2.0）。
 
 ```java
-// Spring AI RAG 配置示例
+// Spring AI 2.x RAG 配置示例（1.x 的 defaultFunctions(...) 已按官方迁移指南改为 defaultTools(...)）
 @Configuration
 class RagConfig {
 
     @Bean
     ChatClient chatClient(ChatModel chatModel,
-                          VectorStore vectorStore,
-                          QuestionAnswerAdvisor advisor) {
+                          QuestionAnswerAdvisor advisor,
+                          RagTools ragTools) {          // 工具必须先注册为 Bean 才能注入
         return ChatClient.builder(chatModel)
             .defaultAdvisors(advisor)
-            .defaultFunctions("databaseQuery", "documentSearch")
+            .defaultTools(ragTools)                     // 对应下方 @Tool(name = "databaseQuery"/"documentSearch")
             .build();
     }
 
     @Bean
-    QuestionAnswerAdvisor questionAnswerAdvisor(
-            VectorStore vectorStore,
-            RetrievalAugmentationAdvisor advisor) {
+    QuestionAnswerAdvisor questionAnswerAdvisor(VectorStore vectorStore) {
         return new QuestionAnswerAdvisor(vectorStore);
+    }
+}
+
+// 工具定义：@Tool 方法所在组件注册为 Bean，@Tool(name=...) 即暴露给模型的工具名
+@Component
+class RagTools {
+    private final VectorStore vectorStore;
+    RagTools(VectorStore vectorStore) { this.vectorStore = vectorStore; }
+
+    @Tool(name = "databaseQuery", description = "执行只读 SQL 查询订单/库存等业务数据")
+    List<Map<String, Object>> databaseQuery(@ToolParam("要执行的 SQL") String sql) {
+        return jdbcTemplate.queryForList(sql);   // 生产必须只读 + 参数校验
+    }
+
+    @Tool(name = "documentSearch", description = "在内部知识库中检索相关文档片段")
+    String documentSearch(@ToolParam("检索关键词") String query) {
+        return String.valueOf(vectorStore.similaritySearch(query));
     }
 }
 
@@ -521,7 +536,7 @@ AI 系统的可观测性与传统系统有本质区别——**需要监控 LLM �
 | **质量** | 答案准确率 | > 90%（RAG 增强后） |
 | **成本** | 单次请求成本 | < ¥0.1（混合路由后） |
 
-- **混合路由降成本**：简单任务用便宜模型（如 GPT-4o-mini），复杂任务用强模型——通过 AI Gateway 实现，成本可降低 60-80%；
+- **混合路由降成本**：简单任务用便宜模型，复杂任务才用强模型——通过 AI Gateway 实现，降本幅度取决于路由比例与模型单价差，需以自身账单和压测为准；
 - **降级策略**：主模型超时/不可用 → 切换备选模型 → 本地小模型兜底 → 返回「暂时无法回答」。
 
 ### 5.3 常见陷阱
@@ -537,7 +552,7 @@ AI 系统的可观测性与传统系统有本质区别——**需要监控 LLM �
 
 ```mermaid
 flowchart TB
-    A["AI 系统设计"] --> B{查询复杂度?}
+    A["AI 系统设计"] --> B{"查询复杂度?"}
     B -->|简单| C["直接回答<br>便宜模型"]
     B -->|中等| D["RAG 增强<br>中等模型"]
     B -->|复杂| E["Agent 编排<br>强模型"]
@@ -547,7 +562,7 @@ flowchart TB
     F --> I["成本分析"]
     G --> I
     H --> I
-    I --> J{预算超限?}
+    I --> J{"预算超限?"}
     J -->|是| K["降级到便宜模型"]
     J -->|否| L["正常服务"]
     style A fill:#1a1a2e,stroke:#0f3460,color:#e0e0e0
@@ -558,7 +573,7 @@ flowchart TB
 
 > **面试题 8：如何控制 LLM 调用成本？**
 >
-> **答**：四层控制——（1）**模型路由**：简单任务用便宜模型（GPT-4o-mini 单价是 GPT-4o 的 1/30），复杂任务才用强模型，AI Gateway 按意图自动路由；（2）**缓存**：相似查询直接返回缓存结果（Semantic Cache，用向量相似度判断），可命中 30-50% 的重复查询；（3）**Prompt 精简**：System Prompt 每多 100 token，每次调用都多花成本——定期审计 Prompt，去掉冗余；（4）**预算告警**：按项目/用户设置 Token 用量上限，超限自动降级或拒绝。
+> **答**：四层控制——（1）**模型路由**：简单任务用便宜模型、复杂任务才用强模型，AI Gateway 按意图自动路由（轻量模型与旗舰模型的单价差可达一到两个数量级，具体比例以官网现价为准）；（2）**缓存**：相似查询直接返回缓存结果（Semantic Cache，用向量相似度判断），可命中相当比例的重复查询（命中率随业务重复度而异，需以自身日志统计）；（3）**Prompt 精简**：System Prompt 每多 100 token，每次调用都多花成本——定期审计 Prompt，去掉冗余；（4）**预算告警**：按项目/用户设置 Token 用量上限，超限自动降级或拒绝。
 
 > **面试题 9：Agent 和传统微服务有什么架构异同？**
 >
@@ -566,7 +581,7 @@ flowchart TB
 
 > **面试题 10：Context window 不够怎么办？**
 >
-> **答**：四层策略——（1）**Prompt 压缩**：去掉冗余指令、压缩历史对话（摘要替代原文）；（2）**滑动窗口**：保留最近 N 轮对话 + 检索相关历史；（3）**RAG 分层**：小块检索 → 大块送 LLM，只送最相关的上下文；（4）**Map-Reduce**：长文档分段处理，每段独立提取信息，最后汇总——适合摘要/提取类任务。**最根本的方案**是用更大的模型（Claude 3.5 支持 200K），但成本更高。
+> **答**：四层策略——（1）**Prompt 压缩**：去掉冗余指令、压缩历史对话（摘要替代原文）；（2）**滑动窗口**：保留最近 N 轮对话 + 检索相关历史；（3）**RAG 分层**：小块检索 → 大块送 LLM，只送最相关的上下文；（4）**Map-Reduce**：长文档分段处理，每段独立提取信息，最后汇总——适合摘要/提取类任务。**最根本的方案**是换上下文窗口更大的模型（当前旗舰普遍在 200K~1M token 量级），但推理成本更高，仍要配合压缩与检索。
 
 ---
 

@@ -36,7 +36,7 @@
 
 - ZK 的数据模型是一棵**类文件系统的树**，节点叫 **ZNode**，路径即名称（`/app/servers/node1`），每个节点可存数据（默认上限 1MB，`jute.maxbuffer`）并挂子节点；
 - **持久节点（PERSISTENT）**：显式删除才消失；**临时节点（EPHEMERAL）**：绑定创建它的会话，**会话结束即被删除**（自动清理），且**临时节点不允许有子节点**；
-- **顺序节点（SEQUENTIAL）**：创建时自动在路径后追加 10 位单调递增序号（如 `/lock/lock-0000000001`），序号由 leader 分配、全局有序——**顺序节点 + 临时节点组合**是分布式锁、队列、选主的基础；
+- **顺序节点（SEQUENTIAL）**：创建时自动在路径后追加 10 位单调递增序号（如 `/lock/lock-0000000001`），序号由 leader 分配、在同一父节点内单调递增（跨父节点不保证全局有序）——**顺序节点 + 临时节点组合**是分布式锁、队列、选主的基础；
 - 每个节点带 **version 字段**（dataVersion/cversion/aclVersion）：`setData(path, data, version)` 带版本号就是乐观锁 CAS，版本不匹配抛 `BadVersionException`——这是 ZK 实现「无锁条件更新」的原语；
 - **ACL**：world/auth/digest/ip 四种方案，可对「读/写/创建子节点/删除/管理」分别授权；注意 **ACL 只保护节点本身，不递归保护子节点**。
 
@@ -69,7 +69,7 @@ flowchart TD
     B --> C["写事务提交, 节点发生变化<br/>产生 NodeDataChanged / NodeDeleted / NodeChildrenChanged"]
     C --> D["DataTree 提交时收集受影响 watch<br/>并立即从 watchManager 移除 ← 一次性"]
     D --> E["连接线程 NIOServerCnxn 将事件<br/>写入客户端 TCP 发送队列"]
-    E --> F{客户端连接是否在线}
+    E --> F{"客户端连接是否在线"}
     F -->|在线| G["客户端收到通知: 路径 + 事件类型<br/>不含变化后的数据"]
     F -->|断开| H["事件被丢弃 ← 漏事件根源"]
     G --> I["客户端重新 getData 读取最新值<br/>并重新注册 watch"]
@@ -122,15 +122,15 @@ flowchart TD
 flowchart TD
     A["节点启动 / 与 Leader 失联 / 收到更高 epoch 选票"] --> B["状态置为 LOOKING"]
     B --> C["先投自己一票<br/>广播 选票(epoch, zxid, myid)"]
-    C --> D{收到其他节点的选票}
+    C --> D{"收到其他节点的选票"}
     D -->|对方三元组更大| E["改投对方并广播新选票"]
     D -->|对方三元组更小或相等| F["维持自己当前选票"]
-    E --> G{是否存在某张选票<br/>得票数 > n/2}
+    E --> G{"是否存在某张选票<br/>得票数 > n/2"}
     F --> G
     G -->|否, 继续收票| C
     G -->|是| H["得票者进入 LEADING<br/>其余节点进入 FOLLOWING"]
     H --> I["Leader 与 Follower 对账已提交事务"]
-    I --> J{落后程度}
+    I --> J{"落后程度"}
     J -->|落后少量事务| K["DIFF 差量补发 proposal"]
     J -->|落后太多| L["SNAP 直接下发全量快照"]
     J -->|Follower 有多余事务| M["TRUNC 截断丢弃<br/>以新 Leader 提交记录为准"]
@@ -204,7 +204,7 @@ sequenceDiagram
 
 - 客户端连接即创建 session：服务端分配 **64 位 sessionId**（高 8 位是 leader 的 myid，用于路由），并返回 session 密码（后续重连凭据）；
 - **sessionTimeout**：客户端可协商，服务端收敛到 `[2×tickTime, 20×tickTime]`（默认 tickTime=2000ms，即 [4s, 40s]）。**超时判定的单位是 tick，不是秒**；
-- **心跳（ping）**：客户端每 `tickTime/3`（约 1/3 超时）发一次心跳；follower 把心跳转发 leader，**leader 维护 session 过期判定**（follower 不判，避免分歧）；
+- **心跳（ping）**：客户端 heartbeat 间隔由会话超时推导（旧版约 sessionTimeout/3；3.x 起按 readTimeout/2 计算并受 `maxSendPingInterval` 上限约束）；follower 把心跳转发 leader，**leader 维护 session 过期判定**（follower 不判，避免分歧）；
 - **重连**：客户端断开后换服务器重连，只要**原 session 未过期**，带 sessionId + 密码即可**无缝续上**（临时节点和 watch 都还在）；session 过期后重连 = 新 session，**所有临时节点被清、watch 全失效**，客户端必须重建一切；
 - **客户端视角**：连接断开 ≠ 会话失效，只有收到 `SessionExpiredException` 才是真的没了——业务代码要区分「网络抖动（自动重连即可）」与「会话过期（必须重建）」。
 
@@ -341,7 +341,7 @@ sequenceDiagram
 ### 5.4 Kafka / RocketMQ / Dubbo 中的 ZK 角色（含 3.x 演进）
 
 - **Kafka**：0.8~2.x 时代 ZK 承担 controller 选举、broker 注册、ISR 变更通知、消费位移（0.8 早期）；**2.8 起 KRaft 逐步替代，4.0 彻底移除 ZK**——「Kafka 干掉 ZK」的完整理由：独立系统两套运维、元数据双跳（ZK→controller→broker）、ZK 是额外故障域、扩容受限（写不可水平扩展）；
-- **Kafka 3.x 的演进节奏（重点）**：3.0 引入 KRaft 预览（controller quorum 自己跑 Raft 存元数据）；3.3 KRaft 标记生产可用（单 controller 模式）；3.4~3.5 持续补齐（元数据迁移、controller 滚动升级）；3.7 起 KRaft 成为默认且 ZK 模式标记弃用（deprecated）；**4.0 移除 ZK 模式（KIP-833）**。演进逻辑：元数据从「ZK 里的外部状态」变成「Kafka 自己的日志」，controller 变成「Raft 日志复制 + 快照」的普通角色，broker 直接与 controller quorum 通信，**少一跳、少一个故障域、元数据变更可追日志**；
+- **Kafka 3.x 的演进节奏（重点）**：3.0 引入 KRaft 预览（controller quorum 自己跑 Raft 存元数据）；3.3 KRaft 标记生产可用（单 controller 模式）；3.4~3.5 持续补齐（元数据迁移、controller 滚动升级）；3.7 起 KRaft 成为默认且 ZK 模式标记弃用（deprecated）；**4.0 起只支持 KRaft、移除 ZK 模式（KIP-500 系列；KIP-833 是 3.3 的「KRaft 生产就绪」提案）**。演进逻辑：元数据从「ZK 里的外部状态」变成「Kafka 自己的日志」，controller 变成「Raft 日志复制 + 快照」的普通角色，broker 直接与 controller quorum 通信，**少一跳、少一个故障域、元数据变更可追日志**；
 - **RocketMQ**：**从来不用 ZK**，用自研 **NameServer**（无状态、每 broker 定期上报路由、客户端拉取路由）——设计哲学是「路由信息允许短暂不一致，broker 探活靠心跳」，比 ZK 注册中心更轻；
 - **Dubbo**：默认注册中心即 ZK（也有 Nacos/Redis/Multicast）；2.7 时代「接口级注册」导致注册数据膨胀（接口数 × 提供者数），**3.x 引入应用级服务发现**解决；Dubbo 也把 ZK 用于**元数据中心**（接口元数据、配置中心）；
 - 面试金句：**「ZK 在中间件里的角色是『强一致元数据 + 选主』，凡是能换成『AP 式注册 + 客户端容错』的场景，现代中间件都在去 ZK 化」**——RocketMQ 的 NameServer、Kafka 的 KRaft、Nacos 的 AP 模式都是同一个趋势。
@@ -354,7 +354,7 @@ sequenceDiagram
 
 **Q10：Kafka 为什么要移除 ZK？RocketMQ 为什么从来不用 ZK？**
 
-解答：Kafka 移除 ZK：元数据链路两跳（ZK→controller→broker）延迟与复杂度、ZK 集群是独立故障域（ZK 挂 = 集群不可管理）、ZK 写不可水平扩展限制集群规模、运维两套系统。KRaft 把元数据收敛进 Kafka 自身（controller quorum 跑 Raft），单系统部署。演进要能说出 3.x 版本线：3.0 预览 → 3.3 生产可用 → 3.7 默认 KRaft → 4.0 移除 ZK（KIP-833）。RocketMQ 的 NameServer：**无状态 + 全量路由 + 客户端拉取**——broker 每 30s 上报路由，NameServer 之间不互相同步（客户端拿多份路由求并集），broker 挂了 NameServer 最多 2 分钟内还广播它（容忍脏路由，客户端连接失败自动剔除）。**设计取舍：路由信息允许最终一致（AP），换部署简单 + 无选举依赖**；ZK 是 CP（强一致），但对路由场景是「杀鸡用牛刀」。
+解答：Kafka 移除 ZK：元数据链路两跳（ZK→controller→broker）延迟与复杂度、ZK 集群是独立故障域（ZK 挂 = 集群不可管理）、ZK 写不可水平扩展限制集群规模、运维两套系统。KRaft 把元数据收敛进 Kafka 自身（controller quorum 跑 Raft），单系统部署。演进要能说出 3.x 版本线：3.0 预览 → 3.3 生产可用 → 3.7 默认 KRaft → 4.0 移除 ZK（KIP-500 系列）。RocketMQ 的 NameServer：**无状态 + 全量路由 + 客户端拉取**——broker 每 30s 上报路由，NameServer 之间不互相同步（客户端拿多份路由求并集），broker 挂了 NameServer 最多 2 分钟内还广播它（容忍脏路由，客户端连接失败自动剔除）。**设计取舍：路由信息允许最终一致（AP），换部署简单 + 无选举依赖**；ZK 是 CP（强一致），但对路由场景是「杀鸡用牛刀」。
 
 ---
 
@@ -481,7 +481,7 @@ sequenceDiagram
 
 **Q21：Kafka 的 KRaft 替代 ZK，元数据模型发生了什么本质变化？**
 
-解答：ZK 模式是「**外部存储 + 选举**」：controller 是谁由 ZK 临时节点决定，元数据存在 ZK 树里，broker 还要 watch ZK 感知变更——两跳链路。KRaft 是「**日志复制**」：controller quorum 节点自己组成 Raft 组，元数据作为日志追加复制，controller 从日志里重放状态；broker 与 controller quorum 直接建连（不经过 ZK）。本质变化：**元数据从「外部一致性状态」变成「Kafka 自己的复制日志」，可用性、可追踪性（日志回放）、运维面全部收敛进 Kafka 单系统**。3.x 演进：3.0 预览 → 3.3 生产可用 → 3.7 默认 → 4.0 移除 ZK（KIP-833）。
+解答：ZK 模式是「**外部存储 + 选举**」：controller 是谁由 ZK 临时节点决定，元数据存在 ZK 树里，broker 还要 watch ZK 感知变更——两跳链路。KRaft 是「**日志复制**」：controller quorum 节点自己组成 Raft 组，元数据作为日志追加复制，controller 从日志里重放状态；broker 与 controller quorum 直接建连（不经过 ZK）。本质变化：**元数据从「外部一致性状态」变成「Kafka 自己的复制日志」，可用性、可追踪性（日志回放）、运维面全部收敛进 Kafka 单系统**。3.x 演进：3.0 预览 → 3.3 生产可用（KIP-833）→ 3.7 默认 → 4.0 移除 ZK（KIP-500 系列）。
 
 **Q22：ZK 3.5/3.6 相比老版本（3.4）有哪些值得说的变化？**（存量升级题）
 

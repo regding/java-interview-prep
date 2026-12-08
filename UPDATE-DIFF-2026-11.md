@@ -18,7 +18,7 @@
 
 | 文件 | 旧值 | 新值 | 来源 |
 |---|---|---|---|
-| 14-spring-boot.md | Boot 当前 4.1.1 | **4.2.0 GA（2026-11-25）**，4.1 维护线 4.1.3；另注：Boot 4.2 起 Pulsar 支持弃用 | GitHub Releases |
+| 14-spring-boot.md | Boot 当前 4.1.1 | **4.2.0 GA（2026-11-19）**，4.1 维护线 4.1.3；另注：Boot 4.2 起 Pulsar 支持弃用 | GitHub Releases |
 | 14-spring-boot.md | Framework 7.0.9 | **7.1.0**（7.0 维护线 7.0.11） | GitHub Releases |
 | 14-spring-boot.md | GraalVM 25.3.4.1 | **25.6.5.1（Innovation 6，2026-11-24，基线 JDK 25.0.5.1）** | GitHub Releases |
 | 08-kafka.md | 最新 4.3.1 | **4.4.0（2026-10-13 GA）**：Share Groups 补齐死信队列（DLQ）、KIP-1170 统一集群元数据引导、Streams 拓扑描述插件 | GitHub Releases + 官方 release notes |
