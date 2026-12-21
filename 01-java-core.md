@@ -76,10 +76,11 @@ class Child extends Parent<String> {
 ### 1.3 PECS：Producer Extends, Consumer Super
 
 ```java
+// 示意片段（非完整可运行代码，含一行故意写错的预期编译错误，见下）
 List<? extends Number> producers = ...; // 生产者：只能读，读到 Number
 List<? super Integer> consumers = ...;  // 消费者：只能写，写 Integer 一定安全
 
-producers.add(1);        // 编译错误：不知道是 List<Integer> 还是 List<Double>
+producers.add(1);        // ✗ 预期编译错误（本行故意写错）：不知道是 List<Integer> 还是 List<Double>，通配符捕获后 add 被拒绝
 Number n = producers.get(0);  // 安全
 consumers.add(1);        // 安全：Integer 一定是某父类的子类型
 Object o = consumers.get(0);  // 只能读到 Object
@@ -193,7 +194,7 @@ Proxy.newProxyInstance(classLoader, new Class[]{UserService.class}, handler);
 | 依赖 | JDK 内置 | ASM 字节码库 |
 | 目标要求 | 必须有接口 | 非 final 类/方法 |
 | 方法分发 | InvocationHandler | MethodInterceptor + FastClass |
-| 性能 | 现代 JDK 下两者差距很小，JDK Proxy 略优（官方文档口径） | 生成/首次调用略慢 |
+| 性能 | 现代 JDK 下两者差距很小，孰优取决于场景与 JDK 版本（经验判断，无统一官方结论） | 生成/首次调用略慢 |
 | Spring 默认 | Spring Boot 2.x 起默认 CGLIB（proxyTargetClass=true） | 同上 |
 
 > 图示：JDK Proxy 与 CGLIB 动态代理选型流程
@@ -225,7 +226,7 @@ flowchart TD
 
 解答：JDK 16+ 时代两者性能差距已很小，选型优先级：能接口就 JDK Proxy（少依赖、语义清晰）；目标类没有接口或需要代理具体类（如 `@Configuration`）就用 CGLIB。Spring Boot 2.x 默认 CGLIB 是为了「接口 + 实现」分离的老项目也能代理实现类方法。注意 CGLIB 不能代理 final 类/方法，JDK Proxy 不能代理无接口类，这是硬约束而非性能问题。
 
-**追问**：CGLIB 代理的目标类构造函数会被调用吗？——分两种情况：① **原生 CGLIB** 的 `Enhancer.create()` 子类化时会调用父类构造器（通常是默认无参构造），这是字节码生成子类的必然要求；② **Spring AOP** 默认走 `ObjenesisCglibAopProxy`，用 Objenesis 绕过构造器直接实例化代理与目标（**不调用构造器**）。所以「被代理 Bean 的构造器逻辑在 Spring 下可能不执行」是排查「构造器里初始化的字段为 null」类问题的隐藏方向。
+**追问**：CGLIB 代理的目标类构造函数会被调用吗？——分两种情况：① **原生 CGLIB** 的 `Enhancer.create()` 子类化时会调用父类构造器（通常是默认无参构造），这是字节码生成子类的必然要求；② **Spring AOP** 默认走 `ObjenesisCglibAopProxy`，用 Objenesis 绕过的是 **CGLIB 代理子类实例**的构造器（代理对象不调用构造器）；**目标 Bean 本身仍由 Spring 正常构造、注入、初始化**。所以代理实例上的字段通常为空、方法调用经拦截器转发到 target——不要在代理对象上读字段状态，也不要把「构造器字段为 null」按目标 Bean 构造器没执行去排查。
 
 **Q2：为什么 @Transactional 在同类内部调用不生效？**
 
@@ -323,14 +324,14 @@ flowchart LR
 
 - Reactor（NIO 对应）：事件循环 + 分发器，「就绪通知」模式。单 Reactor 单线程（Redis 的 IO 线程模型类似）；多 Reactor 多线程（Netty：boss 线程只负责 accept，worker 线程组负责读写事件循环）；
 - Proactor（AIO 对应）：操作系统完成数据拷贝后回调，「完成通知」模式；
-- 为什么 Netty 不用 AIO：官方文档明确——Linux 上 AIO（libaio）实现不成熟，性能不如 epoll 且可控性差；Windows 的 IOCP 才是成熟异步模型。io_uring 是 Linux 异步 IO 的新方向（Netty 已有实验支持）。
+- 为什么 Netty 不用 JDK AIO：JDK 的 `AsynchronousChannel` 在 Linux 上主要基于 **epoll + 线程池模拟**，并非建立在 libaio 之上，收益有限且可控性不如自管 epoll 事件循环；Windows 的 IOCP 才是成熟的真异步模型。注意区分三者：POSIX AIO（glibc 用户态模拟）、libaio（内核异步 IO，主要面向文件/块设备，网络场景受限）、io_uring（Linux 新一代异步 IO，Netty 已有实验支持）。
 
 ### 5.4 零拷贝：内核视角
 
 传统 `read + write`：磁盘 → 内核缓冲 → 用户缓冲 → 内核 socket 缓冲 → 网卡，**4 次拷贝 + 4 次上下文切换**。
 
 - **sendfile**：内核里直接 DMA 到 socket，剩 2 次拷贝 + 2 次切换；Netty 的 `FileRegion` 就是走 sendfile；
-- **mmap**：文件映射进进程地址空间，读写免用户态拷贝（`MappedByteBuffer`），Kafka 的日志读写用它；
+- **mmap**：文件映射进进程地址空间，读写免用户态拷贝（`MappedByteBuffer`）；Kafka 中 mmap 主要用于**索引文件**（.index/.timeindex），日志数据传输的核心是 page cache + `sendfile`（`transferTo`），别把两者混为一谈；
 - **DirectByteBuffer（堆外）**：不在堆上、地址不被 GC 搬移，native IO 直接读写它免去「堆内 ↔ 堆外」拷贝；代价：分配/回收昂贵（依赖 Cleaner 异步回收），受 `-XX:MaxDirectMemorySize` 限制，用完要显式释放或复用池（Netty 的 PooledByteBufAllocator）。
 
 ### 5.5 IO 模型对比表
@@ -359,7 +360,7 @@ flowchart LR
 
 **Q3：为什么 Netty 不用 JDK 的 AIO？**
 
-解答：AIO 需要操作系统级异步 IO 支持。Windows 的 IOCP 很成熟；但 Linux 的 libaio 只对特定文件系统/场景友好，网络异步支持差，实际表现不如 epoll + 用户态事件循环，且 JDK 的 AsynchronousChannel 在 Linux 上实现有历史问题。Netty 的结论是「epoll 更可控、性能更好」，所以默认 NIO 传输，需要时可换原生 epoll 传输。io_uring 出现后情况在变，但成熟度仍需观察。
+解答：AIO 需要操作系统级异步 IO 支持。Windows 的 IOCP 很成熟；但 JDK 的 `AsynchronousSocketChannel` 在 Linux 上是 **epoll + 线程池的模拟实现**（不是 libaio——libaio 主要面向文件/块设备，网络异步支持差；POSIX AIO 更是 glibc 用户态模拟），实际表现不如 epoll + 用户态事件循环。Netty 的结论是「epoll 更可控、性能更好」，所以默认 NIO 传输，需要时可换原生 epoll 传输。io_uring 出现后情况在变，但成熟度仍需观察。
 
 ---
 

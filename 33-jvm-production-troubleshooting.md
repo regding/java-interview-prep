@@ -5,7 +5,7 @@
 > **📌 30 秒速览**
 > 1. 生产排查四步法：**保现场 → 定症状 → 缩范围 → 验根因**；止血优先于根因，但止血前必须留证据。
 > 2. JDK 自带工具够覆盖 80% 场景：`jcmd` 是现代统一入口，JFR 低开销常驻是「出事后有数据」的最佳保险。
-> 3. OOM 不是一种病，是八类故障共用一个名字——`OutOfMemoryError:` 后面的短语（以及第 8 类根本无报错的 native/OS 层 signal）才是病灶。
+> 3. OOM 不是一种病，是 7 种标准短语共用一个名字——`OutOfMemoryError:` 后面的短语才是病灶；native/OS 层 signal 类进程崩溃不是 OOM（HotSpot 的 OOM reason 没有 signal 后缀），单列分流。
 > 4. 内存泄漏的本质是「仍然可达但不再使用」的对象，判断标准是 **FGC 后老年代不回落 + 多次 dump 对比持续上涨**。
 > 5. CPU 100% 先分清 us（应用）/ sy（内核），us 高走「top -Hp → printf 十六进制 → jstack 对号」标准链路。
 > 6. 堆外问题三症状：**RSS 远大于 Xmx**、`Direct buffer memory` OOM、容器里被 OOMKilled(137)——堆看着健康，进程却死了。
@@ -185,7 +185,7 @@ asprof start -e lock -f /tmp/lock.html $PID     # 锁竞争
 | 只用 jstack 抓热点 | 栈时刻在变，采样一次是彩票；三连拍或火焰图才可信 |
 | watch 大流量方法 | 表达式求值开销×QPS 会压垮进程，限流时段+条件过滤 |
 | MAT 打开就下结论 | Leak Suspects 只是「嫌疑」，必须 Path to GC Roots 验证 |
-| 认为 JFR 开销大不敢开 | profile 档位约 1%，生产常驻收益远大于损耗 |
+| 认为 JFR 开销大不敢开 | default 档约 1% 量级常驻，profile 档按需叠加，收益远大于损耗 |
 
 ### 本节面试题
 
@@ -199,13 +199,13 @@ asprof start -e lock -f /tmp/lock.html $PID     # 锁竞争
 
 **Q3：生产环境能不能开 JFR？开销多大？**
 
-答：可以。JFR 设计目标就是常态开启，profile 档位实测开销约 1%。建议 default 常驻 + 出问题时动态 `JFR.start settings=profile` 叠加深度记录。
+答：可以。JFR 设计目标就是常态开启，default 档常驻开销约 1% 量级，profile 档更高、按需叠加。建议 default 常驻 + 出问题时动态 `JFR.start settings=profile` 叠加深度记录。
 
 ---
 
-## 2. OOM 全场景：8 种溢出的定位与解决
+## 2. OOM 全场景：7 种溢出的定位与解决（+signal 崩溃分流）
 
-> 本节扩展 02 章 §5.2 的 5 类 OOM 案例，覆盖完整的 8 类场景：`OutOfMemoryError:` 的 7 种标准短语（heap space、GC overhead、Metaspace、Compressed class space、unable to create new native thread、Direct buffer memory、Requested array size）+ 第 8 类 native/OS 层 signal 分流（进程直接被杀，不产生 JVM 报错文案，但排查路径相同）。
+> 本节扩展 02 章 §5.2 的案例，覆盖 `OutOfMemoryError:` 的 7 种标准短语（heap space、GC overhead、Metaspace、Compressed class space、unable to create new native thread、Direct buffer memory、Requested array size）；native/OS 层 signal 类进程崩溃**不是 OOM**（进程直接被杀，不产生 JVM 报错文案），在本节末尾单列分流，口径与姊妹库 handbook 一致。
 
 ### 2.1 OOM 总分流决策树
 
@@ -215,7 +215,7 @@ flowchart TD
     Type -- "Java heap space<br/>或 GC overhead" --> Q1{"jstat GC 曲线走势?"}
     Q1 -- "老年代持续攀升<br/>只增不减" --> Leak["内存泄漏<br/>jmap -dump 堆转储<br/>MAT 支配树找引用链"]
     Q1 -- "涨到平台期稳定" --> Cap["容量/峰值问题<br/>jmap -histo 看对象构成<br/>优化对象或调堆"]
-    Type -- "Metaspace" --> Cl["动态生成类失控<br/>jmap -clstats 查类加载器数量<br/>CGLIB/热部署/反射 三源头"]
+    Type -- "Metaspace" --> Cl["动态生成类失控<br/>jcmd GC.class_stats 查类加载器数量（默认触发 FGC 慎用）<br/>CGLIB/热部署/反射 三源头"]
     Type -- "unable to create<br/>native thread" --> Th["线程数超 OS 限制<br/>jstack 数线程查状态分布<br/>无界线程池/连接池泄漏"]
     Type -- "Direct buffer memory" --> Dm["堆外内存泄漏<br/>Netty ByteBuffer 未释放<br/>查泄漏检测器日志"]
     Type -- "Compressed class space" --> Ccs["压缩类空间有独立上限<br/>常先于 Metaspace 总量触顶<br/>增大 -XX:CompressedClassSpaceSize 或查动态类生成"]
@@ -245,7 +245,7 @@ GC 占用 >98% 且回收 <2%，JVM 主动抛 OOM 保命。本质同 heap space�
 2. **热部署/动态加载框架未卸载**：类加载器被强引用无法回收
 3. **反射/脚本引擎（Groovy）**动态编译
 
-**快速定位**：`jmap -clstats <pid>` 看类加载器数量与每个加载器加载的类数，数量暴涨的就是源头。
+**快速定位**：`jcmd <pid> GC.class_stats`（默认请求 Full GC，生产慎用）看类加载器数量与每个加载器加载的类数，数量暴涨的就是源头。
 
 ### 2.5 Compressed class space（压缩类空间溢出）
 
@@ -302,7 +302,7 @@ kubectl describe pod → Last State     # Reason=OOMKilled → 容器内存超 l
 
 ---
 
-## 3. 内存泄漏 Top10 模式与 MAT 实操
+## 3. 经典内存泄漏模式与 MAT 实操
 
 ### 3.1 泄漏 vs 正常缓存 vs 容量不足
 
@@ -324,20 +324,22 @@ flowchart TD
     F --> G["修复+验证"]
 ```
 
-### 3.3 经典泄漏模式 Top10
+### 3.3 经典泄漏模式（与 handbook 04 章同一名单，非排名）
+
+> 以下 10 条与姊妹库 handbook《04 · 内存泄漏》§4.3 为同一名单，是经验归纳的经典模式清单，**不是有出处的排名**，面试别报「Top10」名次。
 
 | # | 模式 | 原因 | 防御 |
 |---|------|------|------|
-| 1 | **ThreadLocal 不 remove** | 线程池复用 + value 强引用 | `finally { tl.remove() }` |
-| 2 | **静态集合无界增长** | HashMap/ArrayList 作为缓存但无淘汰 | 用 Caffeine/Guava 有界缓存 |
-| 3 | **ClassLoader 泄漏** | 热部署/OSGi 未释放类加载器引用 | 确保 ClassLoader 可被 GC |
-| 4 | **数据库连接/Statement 未关闭** | 异常路径跳过 close() | try-with-resources |
-| 5 | **Stream/Iterator 未关闭** | NIO Channel/InputStream 不关 | try-with-resources |
-| 6 | **大对象被长生命周期引用** | Session/Request 持有大对象引用 | 缩小引用范围 |
-| 7 | **JDBC ResultSet 未关闭** | 查询后忘记关闭 | try-with-resources |
-| 8 | **Observer/Listener 未注销** | 注册后从未 remove | 生命周期管理 |
-| 9 | **字符串常量池膨胀** | `String.intern()` 滥用 | 避免 intern 大量动态字符串 |
-| 10 | **Thread 异常退出未清理** | ThreadLocalMap 在线程销毁时才清理 | 线程池场景用阿里 P3C 规范封装 |
+| 1 | **无界静态集合当缓存** | static Map 只 put 不删 | Caffeine：maximumSize + expireAfterWrite |
+| 2 | **ThreadLocal 忘 remove** | 线程池复用 + value 强引用 | try-finally 里 remove |
+| 3 | **监听器/回调只注册不注销** | addListener 无对应 remove | 生命周期对称管理（@PreDestroy 注销） |
+| 4 | **ClassLoader 泄漏** | 热部署/动态生成新 loader 未释放 | 复用 loader、显式 close，确保可被 GC |
+| 5 | **连接池/流未关闭** | 异常路径跳过 close（连接/Statement/ResultSet/Stream） | try-with-resources 全覆盖 |
+| 6 | **equals/hashCode 缺失** | 对象入 Map 后无法 get/remove | 补齐两方法或改用不可变键 |
+| 7 | **可变对象作 key 后被修改** | hashCode 变化导致 entry 成孤儿 | key 用不可变对象 |
+| 8 | **子系统持有外部大对象** | Session/Context 塞全量数据 | 只存标识，数据外置 |
+| 9 | **非堆内 native 资源** | DirectBuffer/JNI/ZipFile 未释放 | 显式 release/close |
+| 10 | **过期引用堆积** | 数组池化后不清尾元素 | 归还时清空槽位引用 |
 
 ### 3.4 MAT 实操速成
 
@@ -460,7 +462,7 @@ pidstat -w -p $PID 1 5  # 看 cswch/s（自愿切换）和 nvcswch/s（非自愿
 |------|---------|--------|
 | 排查方法论 | 四步法：保现场 → 定症状 → 缩范围 → 验根因；先抓日志/jstack，再抓有代价的 dump | 一上来就重启，现场全丢 |
 | 工具选型 | 趋势看监控，现场 `jcmd`，热点用 profiler，深挖用 MAT | 以为 `jmap -histo`（不带 `:live`）会触发 FGC；`jcmd GC.heap_dump` 默认才请求 FGC |
-| OOM 分流 | 读 `OutOfMemoryError:` 后的短语：7 种标准短语 + 第 8 类 signal 分流 | 把退出码 137 直接当 OOM；以为压缩类空间要等 Metaspace 填满才报 |
+| OOM 分流 | 读 `OutOfMemoryError:` 后的短语：7 种标准短语；signal 类崩溃不是 OOM，单列分流 | 把退出码 137 直接当 OOM；以为压缩类空间要等 Metaspace 填满才报 |
 | Metaspace / CCS | 三大源头（代理类生成、类加载器泄漏、CGLIB/热部署）；`VM.native_memory` 标签分布 | 压缩类空间有独立上限（默认 1G），常先于 Metaspace 总量报错 |
 | 泄漏 vs 容量 | FGC 后老年代不回落 + 两次 dump 对比持续增长 = 泄漏 | 把稳定不释放的大缓存当泄漏 |
 | CPU 100% | us/sy 分流 → `top -Hp` → `printf '%x'` → `jstack` 三连拍 → 火焰图 | 单帧下结论；以为 `epollWait`/`socketRead0` 线程在吃 CPU |

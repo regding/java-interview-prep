@@ -2,7 +2,7 @@
 [⬅️ 上一章](13-spring-core.md) · [📖 返回目录](README.md) · [➡️ 下一章](15-spring-cloud-mybatis.md)
 # 14 · Spring Boot 原理与自动装配
 
-> 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章要求把 Spring Boot 从"脚手架"还原成"一套可解释的机制"：自动装配怎么找到配置类、按什么条件生效；SpringApplication.run 的每个阶段能插什么扩展点；自定义 Starter 的正确姿势；内嵌容器与生产就绪能力；以及 3.x 时代（Jakarta/AOT/Native）的迁移决策。**版本现状（2026-11 核实）**：**Spring Boot 4 已是当前主线**（4.0 GA 2025-11-20；**4.2.0 GA 2026-11-19**，4.1 维护线 4.1.3）：基线 Java 17+（推荐 JDK 25）+ **Spring Framework 7.1.0**（7.0 维护线 7.0.11） + **Jakarta EE 11**（Servlet 6.1/Tomcat 11）；最重磅变化是**模块化重构**——starter 改名 `spring-boot-starter-webmvc`（原 web）、Flyway/Liquibase 需显式 starter、过渡桥梁 `spring-boot-starter-classic`；Framework 7 特性：JSpecify 全库空安全、API 版本化一等支持、HTTP Service Registry、`@Retryable`/`@ConcurrencyLimit` 合入框架核心（RetryTemplate 在 spring-core、注解在 spring-context）、RestTemplate deprecated、Undertow 移除；**3.5 是 3.x 末线且 OSS 支持已于 2026-06-30 终止**（Framework 6.2 同日终止）——本章机制讲解以 Boot 3.x 为主体（原理不变），版本差异处注明 4.x。
+> 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章要求把 Spring Boot 从"脚手架"还原成"一套可解释的机制"：自动装配怎么找到配置类、按什么条件生效；SpringApplication.run 的每个阶段能插什么扩展点；自定义 Starter 的正确姿势；内嵌容器与生产就绪能力；以及 3.x 时代（Jakarta/AOT/Native）的迁移决策。**版本现状（截至 2026-12-21 核实）**：**Spring Boot 4 已是当前主线**（4.0 GA 2025-11-20；**4.2.0 GA 2026-11-19，最新补丁 4.2.1 于 2026-12-17 发布**，4.1 维护线 4.1.3）：基线 Java 17+（推荐 JDK 25）+ **Spring Framework 7.1.1**（Boot 4.2.1 管理版本；7.0 维护线 7.0.11） + **Jakarta EE 11**（Servlet 6.1/Tomcat 11）；最重磅变化是**模块化重构**——starter 改名 `spring-boot-starter-webmvc`（原 web）、Flyway/Liquibase 需显式 starter、过渡桥梁 `spring-boot-starter-classic`；Framework 7 特性：JSpecify 全库空安全、API 版本化一等支持、HTTP Service Registry、`@Retryable`/`@ConcurrencyLimit` 合入框架核心（RetryTemplate 在 spring-core、注解在 spring-context）、RestTemplate deprecated、Undertow 移除；**3.5 是 3.x 末线且 OSS 支持已于 2026-06-30 终止**（Framework 6.2 同日终止）——本章机制讲解以 Boot 3.x 为主体（原理不变），版本差异处注明 4.x。
 > 🧭 初学者前置：13 章 Spring Core + 会用 Maven 建 Spring Boot 工程（00 章 §3）。
 
 **📌 本章速览：核心要点**
@@ -32,8 +32,8 @@
 
 ### 1.1 @SpringBootApplication 组合注解
 
-```java
-@SpringBootApplication = @SpringBootConfiguration（= @Configuration）
+```text
+（示意，非合法 Java 语法）@SpringBootApplication = @SpringBootConfiguration（= @Configuration）
                       + @EnableAutoConfiguration
                       + @ComponentScan(excludeFilters = {TypeExcludeFilter, AutoConfigurationExcludeFilter})
 ```
@@ -49,7 +49,7 @@
   └─ @Import(AutoConfigurationImportSelector.class)   ← 延迟导入（DeferredImportSelector）
        └─ selectImports()
             ├─ 读取候选：META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
-            │           （2.7 之前是 spring.factories 里的 EnableAutoConfiguration 键；3.x 只认 imports 文件）
+            │           （2.7 之前是 spring.factories 里的 EnableAutoConfiguration 键；3.x 起自动配置注册只认 imports 文件）
             ├─ 去重 removeDuplicates()
             ├─ 排除：@SpringBootApplication(exclude=...) / spring.autoconfigure.exclude
             ├─ 排序：AutoConfigurationSorter 按 @AutoConfigureBefore/@AutoConfigureAfter/@AutoConfigureOrder
@@ -119,7 +119,7 @@ ConfigurationClassParser 解析主类 @SpringBootApplication
 
 **Q2：自动装配的候选配置类是怎么找到、怎么过滤的？spring.factories 和 AutoConfiguration.imports 什么关系？**
 
-解答：找到：AutoConfigurationImportSelector.selectImports 读 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`（每行一个配置类全限定名）。过滤：去重 → 排除（exclude 配置）→ 排序（@AutoConfigureBefore/After）→ 条件评估（@Conditional 族）。spring.factories 是 2.7 之前的机制（键 EnableAutoConfiguration），2.7 双轨并存，**3.x 彻底移除 spring.factories 只认 imports 文件**——所以升级 3.x 时第三方 starter 必须换新注册方式，这是迁移排查重点。
+解答：找到：AutoConfigurationImportSelector.selectImports 读 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`（每行一个配置类全限定名）。过滤：去重 → 排除（exclude 配置）→ 排序（@AutoConfigureBefore/After）→ 条件评估（@Conditional 族）。spring.factories 是 2.7 之前的自动配置注册机制（键 EnableAutoConfiguration），2.7 双轨并存，**3.x 起自动配置注册只认 imports 文件**——但被移除的只是 spring.factories 中的 `EnableAutoConfiguration` 键，`spring.factories` 本身在 Boot 3.x/4.x 仍用于 `ApplicationContextInitializer`、`ApplicationListener`、`SpringApplicationRunListener` 等扩展点（见 2.2 表）。所以升级 3.x 时第三方 starter 的自动配置必须换新注册方式，这是迁移排查重点。
 
 面试官追问：为什么自动配置要用 DeferredImportSelector 延迟导入？——答：让用户配置（@Configuration、@Component、@Bean）先注册，自动配置后导入——@ConditionalOnMissingBean 才有意义（"用户没定义我才配"），且用户 @Bean 能覆盖自动配置的默认实现。若自动配置先执行，覆盖机制会变成"先到先得"的混乱局面。
 
@@ -136,7 +136,7 @@ ConfigurationClassParser 解析主类 @SpringBootApplication
 ```text
 new SpringApplication(主类)
   ① 推断 WebApplicationType：NONE / SERVLET / REACTIVE（按 classpath 有无 spring-webmvc/spring-webflux）
-  ② 读取 spring.factories（或 3.x 的 imports 机制）：装配 ApplicationContextInitializer、ApplicationListener
+  ② 读取 spring.factories：装配 ApplicationContextInitializer、ApplicationListener（自动配置注册才走 imports，两者别混）
   ③ 推断主类（从调用栈找含 main 方法的类）
 
 run(args)
@@ -440,7 +440,7 @@ sequenceDiagram
 
 ## 6. Spring Boot 3.x 新特性
 
-> 版本注记（2026-11）：Boot 4 已 GA（2025-11-20）并成为当前主线（**4.2.0 GA 2026-11-19**，4.1 维护线 4.1.3），6.x 节讲的自动装配/条件注解/生命周期机制在 4.x **原理不变**，变化集中在「模块化重构」（starter 改名 web→webmvc、Flyway/Liquibase 显式 starter、过渡桥梁 starter-classic）与基线升级（Framework 7.1.0 + Jakarta EE 11）。Boot 4.2 起 Apache Pulsar 支持进入弃用流程。3.5 OSS 支持已于 2026-06-30 终止——仍在 3.x 的生产系统应制定 4.x 迁移计划。
+> 版本注记（截至 2026-12-21）：Boot 4 已 GA（2025-11-20）并成为当前主线（**4.2.0 GA 2026-11-19，4.2.1 补丁 2026-12-17**，4.1 维护线 4.1.3），6.x 节讲的自动装配/条件注解/生命周期机制在 4.x **原理不变**，变化集中在「模块化重构」（starter 改名 web→webmvc、Flyway/Liquibase 显式 starter、过渡桥梁 starter-classic）与基线升级（Framework 7.1.1 + Jakarta EE 11）。Boot 4.2 起 Apache Pulsar 支持进入弃用流程。3.5 OSS 支持已于 2026-06-30 终止——仍在 3.x 的生产系统应制定 4.x 迁移计划。
 
 ### 6.1 Jakarta EE 9 与基线提升
 
@@ -579,8 +579,8 @@ spring:
 | 优雅停机 | graceful + timeout-per-shutdown-phase；K8s 需 preStop + 终止宽限期配合 |
 | 日志体系 | 默认 Logback；logback-spring.xml + springProfile；生产要 JSON 结构化 + 脱敏 + 滚动 |
 | Boot 3 三件套 | Java 17 + Framework 6 + Jakarta EE 9（javax→jakarta 全局替换） |
-| Boot 4 三件套 | Java 17+（推荐 25）+ Framework 7.1.0 + Jakarta EE 11（Servlet 6.1/Tomcat 11）；模块化重构 starter 改名（web→webmvc）；3.5 OSS 支持已于 2026-06-30 终止 |
-| 注册机制单轨 | 3.x 只认 AutoConfiguration.imports，spring.factories 移除 |
+| Boot 4 三件套 | Java 17+（推荐 25）+ Framework 7.1.1（截至 2026-12-21，Boot 4.2.1）+ Jakarta EE 11（Servlet 6.1/Tomcat 11）；模块化重构 starter 改名（web→webmvc）；3.5 OSS 支持已于 2026-06-30 终止 |
+| 注册机制单轨 | 3.x 自动配置注册只认 AutoConfiguration.imports（spring.factories 的 EnableAutoConfiguration 键移除，其他扩展点仍用 spring.factories） |
 | AOT/Native | 构建期生成静态 BeanFactory 代码 + 元数据；反射/代理/资源显式声明，CGLIB 不可用 |
 | 迁移策略 | 依赖生态先行→javax 替换→imports 迁移→废弃 API 清理→2.7 过渡灰度 |
 | 启动阶段事件 | Starting→EnvironmentPrepared→ContextPrepared→Started→Ready；Failed 兜底 |

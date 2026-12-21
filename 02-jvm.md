@@ -11,7 +11,7 @@
 2. 类加载五阶段里「准备 vs 初始化」是面试必考，双亲委派被打破的三大场景（Tomcat/SPI/热部署）要能讲出为什么必须破；
 3. GC 主线是「分代理论 → CMS 的教训 → G1 的 Region 化 → ZGC 的并发化」，能画出收集器选型决策树才算过关；
 4. JIT 是性能的隐形引擎：分层编译、内联、逃逸分析决定了「写出来的代码」和「跑起来的代码」是两码事；
-5. 故障排查要形成肌肉记忆：OOM 看堆转储、CPU 飙升看线程栈、死锁看 jstack、泄漏看 jstat 曲线——工具是 jps/jstack/jmap/jstat/arthas 五件套；
+5. 故障排查要形成肌肉记忆：OOM 看堆转储、CPU 飙升看线程栈、死锁看 jstack、泄漏看 jstat 曲线——工具以 jcmd 为统一入口，配合 jps/jstack/jmap/jstat/JFR/arthas；
 6. 调优是「目标导向」而不是「参数堆砌」：先定吞吐/延迟目标，再压测、观察、小步调整、验证，大促调优是这套方法论的完整演练。
 
 ---
@@ -76,10 +76,10 @@
 - **指针压缩（-XX:+UseCompressedOops，默认开启）**：堆 ≤ 32GB 时，64 位对象指针压缩为 32 位（对象对齐 8 字节 → 可寻址 32GB），堆内存减半、缓存友好。**堆配到 32GB 以上压缩失效，内存反而「变贵」**——这是「为什么 31GB 堆比 33GB 更优」的经典面试题；
 - 字段重排：HotSpot 按「long/double → int → short/char → byte/boolean → 引用」的规则重排字段减少填充（-XX:+FieldsAllocationStyle），所以「声明顺序影响对象大小」。
 
-### 1.3 逃逸分析与栈上分配
+### 1.3 逃逸分析：标量替换与锁消除
 
 - **逃逸分析（-XX:+DoEscapeAnalysis，C2 默认开）**：分析对象是否逃逸出方法/线程；
-- 三个优化：**栈上分配**（不逃逸对象直接在栈帧分配，随方法返回销毁，零 GC 压力）、**标量替换**（对象拆成字段，直接操作局部变量）、**锁消除**（不逃逸对象的 synchronized 直接去掉）；
+- 主要落地优化：**标量替换**（不逃逸对象被拆成字段，字段可放在寄存器/栈槽中，分配被消除）、**锁消除**（不逃逸对象的 synchronized 直接去掉）。注意：HotSpot 并没有可保证的「完整对象栈上分配」普遍机制——面试别承诺对象一定在栈上分配，准确说法是「可能被标量替换而消除分配」；
 - 局限：分析是保守的（有逃逸可能就不优化）、只在 C2 编译层生效、方法内联是它的前提（方法没内联就看不到对象全貌）。
 
 ### 1.4 本节高频面试题
@@ -92,13 +92,13 @@
 
 **Q2：对象一定在堆上分配吗？**
 
-解答：不一定。逃逸分析发现对象不逃逸时，JIT 会做标量替换（对象拆成字段放寄存器/栈）或栈上分配，随栈帧销毁——所以大量「短命小对象」可能根本不进堆、不触发 GC。这也是为什么「创建对象很贵」在现代 JVM 上是伪命题：无逃逸对象的成本约等于几个字段赋值。注意：逃逸分析依赖方法内联，跨方法边界看不到全貌就放弃优化，所以**代码要写得利于内联**（小方法、少分派）。
+解答：不一定。逃逸分析发现对象不逃逸时，JIT 可能做标量替换（对象拆成字段放寄存器/栈槽，分配被消除）——所以大量「短命小对象」可能根本不进堆、不触发 GC。但这不等于 HotSpot 普遍实现了完整对象栈上分配，不能向面试官保证每个不逃逸对象都在栈帧分配。这也是为什么「创建对象很贵」在现代 JVM 上是伪命题：无逃逸对象的成本约等于几个字段赋值。注意：逃逸分析依赖方法内联，跨方法边界看不到全貌就放弃优化，所以**代码要写得利于内联**（小方法、少分派）。
 
 **追问**：为什么说「大对象」对 GC 是负担？——大对象（G1 中超过 Region 一半）直接进 Humongous 区，分配和回收都走特殊路径，且容易触发提前 GC；TLAB 装不下时先尝试换新 TLAB，仍不够则走 Eden 共享区慢路径分配（无同步竞争），只有足够大的对象才按阈值（如 `-XX:PretenureSizeThreshold`）直接进老年代 / G1 Humongous。高频创建大数组/大缓冲的场景要池化。
 
 **Q3：Metaspace 和 PermGen 的区别？为什么换？**
 
-解答：1) 位置：PermGen 在堆内（受 -Xmx 约束且大小难调），Metaspace 在本地内存（默认无上限）；2) 内容：元空间存类元数据、方法字节码、常量池，字符串常量池 JDK 7 已移到堆；3) 动机：动态生成类（CGLIB/反射/热部署）场景 PermGen 频繁 OOM 且无法精确调参，元空间把上限交给运维显式控制（-XX:MaxMetaspaceSize）。代价：类加载器泄漏时元空间无上限会拖垮整机，必须监控 Metaspace 占用曲线。
+解答：1) 位置：PermGen 是与 Java heap 分开的区域（受 `-XX:PermSize/MaxPermSize` 约束，不是简单受 -Xmx 约束），Metaspace 在本地内存（默认无上限）；两者内存来源、大小控制与回收触发都不同；2) 内容：元空间存类元数据、方法字节码、常量池，字符串常量池 JDK 7 已移到堆；3) 动机：动态生成类（CGLIB/反射/热部署）场景 PermGen 频繁 OOM 且无法精确调参，元空间把上限交给运维显式控制（-XX:MaxMetaspaceSize）。代价：类加载器泄漏时元空间无上限会拖垮整机，必须监控 Metaspace 占用曲线。
 
 ---
 
@@ -219,7 +219,7 @@ flowchart TD
 CMS（Concurrent Mark Sweep）追求低停顿：初始标记（STW，仅 GC Roots）→ 并发标记（用户线程并行，三色标记）→ 重新标记（STW，修正并发期间变化）→ 并发清除。
 
 缺陷（面试必背）：
-1. **并发标记浮动垃圾**：标记与清除期间产生的垃圾本次清不掉，只能等下次 → 预留空间（-XX:CMSInitiatingOccupancyFraction，默认 68% 触发）；
+1. **并发标记浮动垃圾**：标记与清除期间产生的垃圾本次清不掉，只能等下次 → 预留空间（`-XX:CMSInitiatingOccupancyFraction`，JDK 8 默认值 92；68% 是常见历史调优经验值，别背成源码默认值）；
 2. **Concurrent Mode Failure**：并发阶段老年代被占满 → 退化为 Serial Old 全停顿（灾难性 STW）——CMS 最大的坑；
 3. **内存碎片**：标记-清除不压缩，老年代碎片化 → 大对象分配失败触发 Full GC；
 4. CPU 与吞吐开销：并发阶段抢占 CPU。
@@ -241,12 +241,12 @@ CMS（Concurrent Mark Sweep）追求低停顿：初始标记（STW，仅 GC Root
 G1 的「可预测停顿」本质是**空间换时间**：Region 细粒度让 GC 可以只收一部分（增量回收），配合停顿预测模型（-XX:MaxGCPauseMillis 软目标）动态决定「这轮收哪些 Region」；
 - **记忆集（RSet）**：记录「谁引用了本 Region 的对象」，跨 Region 引用靠写屏障维护，GC 时不必全堆扫描；
 - **并发标记**：SATB（Snapshot-At-The-Beginning）——并发标记开始时打快照，期间变化记录在 SATB 队列，重新标记时补处理，保证标记不漏；
-- **回收**：Young GC（Eden 满触发，STW，多线程并行复制）；**混合回收（Mixed GC）**：老年代占用达到阈值（-XX:InitiatingHeapOccupancyPercent，默认 45%）时，并发标记 + 选择「回收收益最高」的 Region 集合（停顿预测模型：根据历史停顿估算每个 Region 的回收成本，满足 -XX:MaxGCPauseMillis 目标）；
+- **回收**：Young GC（Eden 满触发，STW，多线程并行复制）；**混合回收（Mixed GC）**：整堆占用达到 IHOP 阈值（`-XX:InitiatingHeapOccupancyPercent`，JDK 9+ 默认随停顿目标自适应调整、45 只是初始值）触发并发标记后，并发标记 + 选择「回收收益最高」的 Region 集合（停顿预测模型：根据历史停顿估算每个 Region 的回收成本，满足 -XX:MaxGCPauseMillis 目标）；
 - 特点：可预测停顿（软目标）、无碎片（复制算法）、适合中大堆（4GB~64GB 区间最强）；大对象 Humongous 分配与回收有额外开销。
 
 ### 3.5 ZGC：染色指针与读屏障
 
-- **目标**：TB 级堆、极低停顿、吞吐影响可接受——**JDK 15 转正的非分代 ZGC（JEP 333/377）目标是停顿 ≤10ms；JDK 21 引入的分代 ZGC（JEP 439）目标是停顿 ≤1ms**；
+- **目标**：TB 级堆、极低停顿、吞吐影响可接受——**JDK 15 转正的非分代 ZGC（JEP 333/377）目标是停顿 ≤10ms；JDK 21 引入的分代 ZGC（JEP 439）目标是停顿 ≤1ms**；版本形态别记错：JDK 21 需显式 `-XX:+UseZGC -XX:+ZGenerational` 才是分代（只写 UseZGC 跑的是非分代），JDK 23 起分代为默认模式（JEP 474），JDK 24 移除非分代形态（JEP 490）；
 - **染色指针（Colored Pointer）**：64 位指针借用高位存 4 位视图标记（finalizable/remap/mark0/mark1），对象引用自带状态 → 标记/重映射不碰对象头，与 GC 并发读写无需锁；
 - **读屏障（Load Barrier）**：每次引用加载时检查指针视图，若指向「正在移动/已移动」的对象则修正（转发指针）——GC 移动对象时业务线程照常读，这就是「并发转移」的实现基础；
 - **Region 三级**：小/中/大 Region（2MB/32MB/N×2MB）；支持 NUMA 亲和；
@@ -280,7 +280,7 @@ flowchart TD
     Q2 -- 否 --> G1
     Q1 -- 云原生容器多实例 --> G1S["每实例 G1 小堆<br/>少用超大堆"]
     G1 -->|Eden 满| YGC["Young GC 复制回收"]
-    G1 -->|老年代占用超 IHOP 45%| MGC["Mixed GC<br/>按收益选 Region"]
+    G1 -->|整堆占用达 IHOP 阈值<br/>JDK9+ 自适应 初始 45| MGC["Mixed GC<br/>按收益选 Region"]
     MGC -->|回收跟不上分配| FGC["Full GC 退化<br/>先查根因再调参"]
 ```
 
@@ -339,7 +339,7 @@ JDK 8 默认开启分层编译，解释器 + 两层编译器协作：
 
 **Q1：为什么说「代码写得好不好，JIT 说了算」？举例说明。**
 
-解答：因为 JIT 优化依赖运行时 profiling 与内联边界：1) 小而内联友好的方法 → 逃逸分析能看全对象生命周期 → 栈上分配/锁消除；大方法或深调用链 → 内联失败 → 对象逃逸判断保守 → 堆分配 + 真实加锁；2) 接口多态调用点若 profiling 显示只有单一实现 → 去虚拟化内联；多实现则无法内联；3) 热点分支频繁切换（分支预测失败）→ 性能骤降。所以同样的功能，写法不同性能可能差一个数量级——这是「性能调优先看代码形状，再看 GC 参数」的原因。
+解答：因为 JIT 优化依赖运行时 profiling 与内联边界：1) 小而内联友好的方法 → 逃逸分析能看全对象生命周期 → 标量替换消除分配/锁消除；大方法或深调用链 → 内联失败 → 对象逃逸判断保守 → 堆分配 + 真实加锁；2) 接口多态调用点若 profiling 显示只有单一实现 → 去虚拟化内联；多实现则无法内联；3) 热点分支频繁切换（分支预测失败）→ 性能骤降。所以同样的功能，写法不同性能可能差一个数量级——这是「性能调优先看代码形状，再看 GC 参数」的原因。
 
 **追问**：线上怎么确认方法被内联了？——`-XX:+PrintCompilation -XX:+UnlockDiagnosticVMOptions -XX:+PrintInlining` 输出内联日志；arthas 的 `stack`/`trace` 也能观测调用链，JFR 的 Compilation 事件更直观（JDK 11+ 推荐 JFR）。
 
@@ -351,13 +351,13 @@ JDK 8 默认开启分层编译，解释器 + 两层编译器协作：
 
 **Q3：JIT 会带来哪些「诡异」线上现象？**
 
-解答：1) 同一段代码，线上比压测快/慢（profile 不同 → 优化决策不同）；2) 修了个「无关 bug」性能大变（代码形状变化改变内联/逃逸结果）；3) 偶发大停顿（C2 编译线程抢 CPU、逆优化回退、Code Cache 满触发清理 -XX:ReservedCodeCacheSize）；4) 栈上分配导致「对象居然不触发 GC」（误判为泄漏）。排查工具：JFR 的 Compilation/JIT 事件 + `-XX:+PrintCompilation`。
+解答：1) 同一段代码，线上比压测快/慢（profile 不同 → 优化决策不同）；2) 修了个「无关 bug」性能大变（代码形状变化改变内联/逃逸结果）；3) 偶发大停顿（C2 编译线程抢 CPU、逆优化回退、Code Cache 满触发清理 -XX:ReservedCodeCacheSize）；4) 标量替换消除分配导致「对象居然不触发 GC」（误判为泄漏）。排查工具：JFR 的 Compilation/JIT 事件 + `-XX:+PrintCompilation`。
 
 ---
 
 ## 5. 故障排查实战：OOM、CPU 飙升、死锁与泄漏
 
-### 5.1 工具五件套与典型用法
+### 5.1 排查工具箱与典型用法
 
 | 工具 | 用途 | 关键命令 |
 |---|---|---|
@@ -368,17 +368,19 @@ JDK 8 默认开启分层编译，解释器 + 两层编译器协作：
 | jcmd | JDK 自带瑞士军刀 | `jcmd <pid> GC.heap_info` / `Thread.print` / `VM.native_memory` |
 | arthas | 在线诊断（无需重启） | dashboard/thread/stack/trace/watch/ognl/sc |
 | MAT / JProfiler | 堆转储离线分析 | 支配树、泄漏疑点报告 |
-| JFR（JDK 11+） | 低开销飞行记录 | `jcmd <pid> JFR.start` |
+| JFR（JDK 11+ 开源，8u262+ 回灌 JDK 8） | 低开销飞行记录 | `jcmd <pid> JFR.start` |
 
-**JFR 值得单独说**：JDK 11+ 自带的低开销采样分析（CPU/内存/锁/GC/JIT 事件全覆盖，开销 <2%），生产环境可常开——「GC 日志 + JFR + 线程栈三件套」是当代 Java 排障的事实标准，比 arthas 更适合「事后复盘」场景（arthas 偏实时交互，JFR 偏录制回放）。容器化时代 arthas 的 attach 有时受限，JFR 反而是更稳的兜底。
+**JFR 值得单独说**：JDK 11+ 开源、8u262+ 回灌 JDK 8 的低开销采样分析（CPU/内存/锁/GC/JIT 事件全覆盖；常驻 default 档开销约 1% 量级，profile 档更高、按需叠加），生产环境可常开——「GC 日志 + JFR + 线程栈三件套」是当代 Java 排障的事实标准，比 arthas 更适合「事后复盘」场景（arthas 偏实时交互，JFR 偏录制回放）。容器化时代 arthas 的 attach 有时受限，JFR 反而是更稳的兜底。
 
-### 5.2 OOM 四类案例（+1 类隐藏）
+### 5.2 OOM 常见案例（节选自 7 种标准短语）
+
+> 口径与 33 章、姊妹库 handbook 统一：`OutOfMemoryError:` 共 7 种标准短语（heap space、GC overhead、Metaspace、Compressed class space、unable to create new native thread、Direct buffer memory、Requested array size）；signal 类进程崩溃不是 OOM，单列分流。本节只讲最常见的几类案例。
 
 **案例 A：Java heap space（堆溢出）**——现象：频繁 Full GC 后抛 OOM。排查：`jmap -dump` 堆转储 + MAT 找支配树大对象、重复对象（经典：缓存无界、SQL 无 limit 全量加载、集合静态持有）。先分「泄漏（内存只增不减）」还是「容量（峰值过大）」：jstat 曲线持续攀升 → 泄漏；涨到峰值稳定 → 容量问题（调堆或优化对象）。
 
 **案例 B：GC overhead limit exceeded**——GC 占用 >98% 且回收 <2%，JVM 主动抛 OOM 保命（防止 CPU 空转）。本质同 A，但堆「还有空间却回收不动」，常见：大量不可达对象的创建速率过高（每秒百万级小对象）。
 
-**案例 C：Metaspace（元空间溢出）**——动态生成类失控：CGLIB 代理类无限生成（如每请求创建 Enhancer）、热部署未卸载（类加载器泄漏）、反射大量生成类。排查：`jmap -clstats <pid>` 看类加载器数量与每个加载器加载的类数，找出「类加载器数量暴涨」的源头。
+**案例 C：Metaspace（元空间溢出）**——动态生成类失控：CGLIB 代理类无限生成（如每请求创建 Enhancer）、热部署未卸载（类加载器泄漏）、反射大量生成类。排查：`jcmd <pid> GC.class_stats`（注意默认会请求 Full GC，生产慎用）或类直方图看类加载器数量与每个加载器加载的类数，找出「类加载器数量暴涨」的源头。
 
 **案例 D：unable to create new native thread**——线程数超 OS 限制（ulimit -u）或「线程栈内存 + 堆」超进程内存。排查：`jstack` 数线程、看线程状态分布；常见：线程池无界（Executors.newCachedThreadPool）、每请求建线程、连接池泄漏导致线程等锁堆积。
 
@@ -392,7 +394,7 @@ flowchart TD
     Type -- Java heap space<br/>或 GC overhead --> Q1{"jstat GC 曲线走势?"}
     Q1 -- 老年代持续攀升<br/>只增不减 --> Leak["内存泄漏<br/>jmap -dump 堆转储<br/>MAT 支配树找引用链<br/>谁持有它"]
     Q1 -- 涨到平台期稳定 --> Cap["容量/峰值问题<br/>jmap -histo 看对象构成<br/>优化对象或调堆"]
-    Type -- Metaspace --> Cl["动态生成类失控<br/>jmap -clstats 查类加载器数量<br/>CGLIB/热部署/反射 三源头"]
+    Type -- Metaspace --> Cl["动态生成类失控<br/>jcmd GC.class_stats 查类加载器数量（默认触发 FGC 慎用）<br/>CGLIB/热部署/反射 三源头"]
     Type -- unable to create<br/>native thread --> Th["线程数超 OS 限制<br/>jstack 数线程查状态分布<br/>无界线程池/连接池泄漏"]
     Type -- Direct buffer memory --> Dm["堆外内存泄漏<br/>Netty ByteBuffer 未释放<br/>查泄漏检测器日志"]
     Leak --> Fix["修复验证:灰度 + 压测复现<br/>先看最近上线变更"]
@@ -440,9 +442,9 @@ ThreadLocalMap 的 Entry 继承 WeakReference（key 弱引用），但 **value �
 
 **Q3：Metaspace OOM 的隐藏原因有哪些？怎么快速定位？**
 
-解答：三大类：1) 动态代理/字节码生成失控——每请求生成新代理类（CGLIB Enhancer 使用不当）；2) 热部署/动态加载框架未卸载——类加载器被强引用（Spring 容器缓存、静态字段）无法回收；3) 反射/脚本引擎（Groovy）动态编译。快速定位：`jmap -clstats <pid>` 看类加载器列表与每个加载器加载类数，数量暴涨的就是源头；配合 `-verbose:class` 看加载日志。修复方向：复用代理/编译缓存、修复加载器引用、显式卸载钩子。
+解答：三大类：1) 动态代理/字节码生成失控——每请求生成新代理类（CGLIB Enhancer 使用不当）；2) 热部署/动态加载框架未卸载——类加载器被强引用（Spring 容器缓存、静态字段）无法回收；3) 反射/脚本引擎（Groovy）动态编译。快速定位：`jcmd <pid> GC.class_stats`（默认请求 Full GC，生产慎用）看类加载器列表与每个加载器加载类数，数量暴涨的就是源头；配合 `-verbose:class` 看加载日志。修复方向：复用代理/编译缓存、修复加载器引用、显式卸载钩子。
 
-> 💡 **深入排查**：本节覆盖了面试中最常见的排查场景。线上生产环境的完整排查工具箱（jcmd/JFR/Arthas/MAT/async-profiler）、OOM 全8种场景、内存泄漏 Top10 模式、CPU 热点深度分析、堆外内存与容器排查、以及真实故障案例集，请参阅 [33 · JVM 生产问题排查实战](33-jvm-production-troubleshooting.md)。
+> 💡 **深入排查**：本节覆盖了面试中最常见的排查场景。线上生产环境的完整排查工具箱（jcmd/JFR/Arthas/MAT/async-profiler）、OOM 7 种标准短语全场景（+signal 崩溃分流）、经典泄漏模式、CPU 热点深度分析、堆外内存与容器排查、以及真实故障案例集，请参阅 [33 · JVM 生产问题排查实战](33-jvm-production-troubleshooting.md)。
 
 ---
 
@@ -459,14 +461,14 @@ ThreadLocalMap 的 Entry 继承 WeakReference（key 弱引用），但 **value �
 | 类别 | 参数 | 说明 |
 |---|---|---|
 | 堆 | -Xms = -Xmx | 生产必须相等，避免动态扩容停顿 |
-| 堆 | -XX:MaxMetaspaceSize | 必设，防元空间泄漏拖垮整机 |
-| 堆 | -XX:MaxDirectMemorySize | 堆外上限，Netty 场景必设 |
+| 元空间 | -XX:MaxMetaspaceSize | 必设，防元空间泄漏拖垮整机（本地内存，不在堆内） |
+| 堆外 | -XX:MaxDirectMemorySize | 直接内存上限，Netty 场景必设 |
 | 栈 | -Xss | 默认 1M，深递归才需要调；调大=线程内存成本上升 |
 | 年轻代 | -Xmn / -XX:NewRatio | 默认 1:2；吞吐型可加大年轻代减少 YGC |
 | Survivor | -XX:SurvivorRatio | 默认 8；对象存活率低可加大 Eden |
 | G1 | -XX:MaxGCPauseMillis | 停顿软目标（默认 200ms），不是硬保证 |
 | G1 | -XX:G1HeapRegionSize | Region 大小影响 Humongous 与大对象分配 |
-| G1 | -XX:InitiatingHeapOccupancyPercent | 默认 45%，触发并发标记的老年代阈值 |
+| G1 | -XX:InitiatingHeapOccupancyPercent | 整堆占用阈值触发并发标记；JDK 9+ 默认自适应，45 为初始值 |
 | GC 线程 | -XX:ParallelGCThreads / ConcGCThreads | 默认按 CPU 核数，容器环境要显式评估 |
 | 大对象 | -XX:PretenureSizeThreshold | Parallel 直接进老年代阈值 |
 | 诊断 | -XX:+HeapDumpOnOutOfMemoryError + HeapDumpPath | 生产必开 |
@@ -540,24 +542,24 @@ java -Xms64m -Xmx64m -Xlog:gc* Garbage 2>&1 | head -20
 | 运行时数据区 | 堆管对象、栈管帧、元空间管类元数据、直接内存管 IO |
 | 指针压缩 | ≤32GB 堆引用 4 字节；超 32GB 失效，31GB 常优于 33GB |
 | 对象布局 | Mark Word（锁/GC 年龄）+ Klass 指针 + 字段 + 对齐 |
-| 逃逸分析 | 不逃逸对象可栈上分配/标量替换/锁消除，依赖内联 |
+| 逃逸分析 | 不逃逸对象可能标量替换消除分配/锁消除（非保证栈上分配），依赖内联 |
 | 元空间 | JDK 8 替代 PermGen，本地内存，必须设 MaxMetaspaceSize |
 | 类加载五阶段 | 加载-验证-准备(零值)-解析-初始化(clinit) |
 | 双亲委派 | 父先加载保一致性；Tomcat 隔离/SPI 用 TCCL/热部署换加载器 |
 | 引用类型 | 强/软/弱/虚；ThreadLocal key 弱引用、value 强引用会泄漏 |
 | CMS 四大缺陷 | 浮动垃圾、CMF 退化、碎片、CPU 开销 |
 | G1 三件套 | Region 化、RSet 记忆集、SATB 并发标记 |
-| G1 混合回收 | 按停顿预测选高收益 Region 回收，IHOP 默认 45% |
+| G1 混合回收 | 按停顿预测选高收益 Region 回收，IHOP JDK9+ 自适应（初始 45） |
 | ZGC | 染色指针 + 读屏障实现并发转移，TB 级堆亚毫秒停顿 |
 | 分层编译 | 解释器→C1→C2，profiling 驱动，OSR 替换长循环 |
 | 方法内联 | JIT 核心优化，小方法少分派利于内联 |
-| OOM 四类 | 堆/GC overhead/Metaspace/native thread（+Direct buffer） |
+| OOM 7 种短语 | heap/GC overhead/Metaspace/CCS/native thread/Direct buffer/array size；signal 崩溃非 OOM 单列 |
 | 排查流程 | jstat 看曲线 → jmap 转储 → MAT 支配树；top -H + jstack 定位 CPU |
 | 死锁检测 | jstack 直接输出 deadlock；arthas thread -b |
 | ThreadLocal 泄漏 | 线程池 + 不 remove = value 永不回收，finally 里 remove |
 | 调优铁律 | 目标→基线→单变量→压测验证；先治分配速率再调参数 |
 | 生产必开 | HeapDumpOnOutOfMemoryError、-Xms=-Xmx、MaxMetaspaceSize |
-| JFR | JDK 11+ 低开销录制，GC 日志+JFR+线程栈为排障三件套 |
+| JFR | JDK 11+ 开源、8u262+ 回灌；default 档约 1% 开销常驻，GC 日志+JFR+线程栈为排障三件套 |
 | 三色标记 | 白灰黑三色 + 写屏障；CMS 增量更新 vs G1 SATB 防漏标 |
 
 ---
