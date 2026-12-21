@@ -1,4 +1,4 @@
-[⬅️ 上一章](32-emerging-trends.md) · [📖 返回目录](README.md)
+[⬅️ 上一章](32-emerging-trends.md) · [📖 返回目录](README.md) · [➡️ 下一章](34-security-supply-chain.md)
 # 33 · JVM 生产问题排查（面试答题框架版）
 
 > 主讲版本：JDK 21/25 LTS 排查语境（JDK 27 默认变化注明）；核实日期：2026-12-21
@@ -245,4 +245,4 @@ jstack $PID | grep -A 30 'nid=0x<hex>'   # ③ 连抓 3 次对号
 
 ---
 
-[⬅️ 上一章](32-emerging-trends.md) · [📖 返回目录](README.md)
+[⬅️ 上一章](32-emerging-trends.md) · [📖 返回目录](README.md) · [➡️ 下一章](34-security-supply-chain.md)

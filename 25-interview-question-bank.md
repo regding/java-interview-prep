@@ -550,6 +550,16 @@ flowchart LR
    - 资深 ★ 与 CompletableFuture 手工编排对比（取消传播、异常聚合、可观察性）、join 的失败策略（任一失败/多数失败/聚合）
 
 
+
+### 14.4 应用安全与供应链（新增专题）
+
+8. 【安全】Spring Security 过滤器链怎么工作？401 与 403 怎么分？→ 认证过滤器把凭据换成 Authentication、AuthorizationFilter 链尾判定；未认证 401、已认证无权限 403。（详见 [34 章](34-security-supply-chain.md) §1）
+   - 资深 ★ 自定义过滤器位置锚定、@ControllerAdvice 管不到过滤器异常
+9. 【安全】OAuth2 授权码 + PKCE 为什么是默认？JWT 校验查什么？→ code 中转防 token 暴露、PKCE 防 code 拦截；JWT 验算法白名单/iss/aud/exp/kid 轮换。（34 章 §2）
+   - 资深 ★ JWT 吊销取舍、令牌存储位置与 XSS/CSRF 成套设计
+10. 【安全】SSRF 与越权（IDOR）怎么防？→ SSRF 白名单 + 解析后校验 IP + 出口代理；越权靠资源级权限校验，UUID 只是纵深。（34 章 §3、§6）
+11. 【供应链】Log4Shell 式事件怎么 1 小时定影响面？→ SBOM 全量检索 + 制品部署对应关系 + 紧急升级流水线；签名管制品身份、SLSA 管构建完整性。（34 章 §5）
+
 ## 来源与版本
 
 - 每题的技术结论出处见其引用的对应章节「来源与版本」小节
