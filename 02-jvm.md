@@ -26,7 +26,7 @@
 - [2. 类加载机制：五阶段与双亲委派](#2-类加载机制五阶段与双亲委派)
 - [3. GC 算法与收集器：从分代到并发](#3-gc-算法与收集器从分代到并发)
 - [4. JIT 与性能：分层编译、内联与逃逸分析](#4-jit-与性能分层编译内联与逃逸分析)
-- [5. 故障排查实战：OOM、CPU 飙升、死锁与泄漏](#5-故障排查实战oomcpu-飙升死锁与泄漏)
+- [5. 故障排查：原理级概述](#5-故障排查原理级概述)
 - [6. 调优方法论：目标导向，参数服务于目标](#6-调优方法论目标导向参数服务于目标)
 - [7. 考点速查表](#7-考点速查表)
 
@@ -216,17 +216,19 @@ flowchart TD
 
 无论是增量更新还是 SATB，都依赖**写屏障**（引用赋值时插入的拦截代码）记录变化——这是「GC 与业务线程并发」的机制基石。
 
-### 3.3 CMS：全过程与四大缺陷
+### 3.3 CMS：演进对照（已移除，保留结论）
 
-CMS（Concurrent Mark Sweep）追求低停顿：初始标记（STW，仅 GC Roots）→ 并发标记（用户线程并行，三色标记）→ 重新标记（STW，修正并发期间变化）→ 并发清除。
+CMS 是历史收集器（JDK 9 废弃、JDK 14 移除，被 G1 取代），面试只需讲清它为什么被淘汰，不必背全过程参数：
 
-缺陷（面试必背）：
-1. **并发标记浮动垃圾**：标记与清除期间产生的垃圾本次清不掉，只能等下次 → 预留空间（`-XX:CMSInitiatingOccupancyFraction`，JDK 8 默认值 92；68% 是常见历史调优经验值，别背成源码默认值）；
-2. **Concurrent Mode Failure**：并发阶段老年代被占满 → 退化为 Serial Old 全停顿（灾难性 STW）——CMS 最大的坑；
-3. **内存碎片**：标记-清除不压缩，老年代碎片化 → 大对象分配失败触发 Full GC；
-4. CPU 与吞吐开销：并发阶段抢占 CPU。
+| 维度 | CMS | 为什么被淘汰 / 后继者如何解决 |
+|------|-----|------------------------------|
+| 目标与算法 | 低停顿：并发标记 + 并发清除（标记-清除） | 停顿低但代价见下三行 |
+| 浮动垃圾 | 并发期间产生的新垃圾本次清不掉，须预留空间（`CMSInitiatingOccupancyFraction` JDK 8 默认 92，68% 是历史调优经验值，别背成默认值） | G1/ZGC 用并发标记 + 增量/并发回收控制浮动垃圾 |
+| Concurrent Mode Failure | 并发阶段老年代占满 → 退化 Serial Old 全停顿，灾难性 STW | CMS 最大坑；G1 有停顿预测与 Mixed GC 提前回收 |
+| 内存碎片 | 标记-清除不压缩，碎片导致大对象分配失败触发 Full GC | G1/ZGC 复制/整理，无碎片 |
+| CPU 开销 | 并发阶段抢占业务 CPU，吞吐受损 | 现代收集器同样并发，但停顿与碎片问题已解决 |
 
-结局：JDK 9 废弃（deprecated），JDK 14 移除，被 G1 取代。
+结论句：**CMS 的教训是「并发清除换低停顿，但浮动垃圾 + 碎片 + 退化 Full GC 三个代价不可控」，G1 用 Region 化 + 复制回收把这三个代价都收敛了。**
 
 ### 3.4 G1：Region、记忆集、SATB 与混合回收
 
@@ -357,96 +359,45 @@ JDK 8 默认开启分层编译，解释器 + 两层编译器协作：
 
 ---
 
-## 5. 故障排查实战：OOM、CPU 飙升、死锁与泄漏
+## 5. 故障排查：原理级概述
 
-### 5.1 排查工具箱与典型用法
+> 本节只讲排查的原理与判断标准。面试答题框架见 [33 章](33-jvm-production-troubleshooting.md)；生产操作细节（命令、参数、危险操作警告）以姊妹库 [java-troubleshooting-handbook](https://github.com/regding/java-troubleshooting-handbook) 为唯一权威源，本节不重复操作手册。
 
-| 工具 | 用途 | 关键命令 |
-|---|---|---|
-| jps | 找 Java 进程（注意区分容器内进程） | `jps -lv` |
-| jstack | 线程栈、死锁检测 | `jstack <pid>`（死锁段 "Found one Java-level deadlock"）；`jstack -l` |
-| jmap | 堆信息、直方图、堆转储 | `jmap -heap`；`jmap -histo:live`；`jmap -dump:format=b,file=x.hprof` |
-| jstat | GC 实时曲线 | `jstat -gcutil <pid> 1000`（每秒采样，看 YGC/FGC 频率与耗时） |
-| jcmd | JDK 自带瑞士军刀 | `jcmd <pid> GC.heap_info` / `Thread.print` / `VM.native_memory` |
-| arthas | 在线诊断（无需重启） | dashboard/thread/stack/trace/watch/ognl/sc |
-| MAT / JProfiler | 堆转储离线分析 | 支配树、泄漏疑点报告 |
-| JFR（JDK 11+ 开源，8u262+ 回灌 JDK 8） | 低开销飞行记录 | `jcmd <pid> JFR.start` |
+### 5.1 工具分工（一句话版）
 
-**JFR 值得单独说**：JDK 11+ 开源、8u262+ 回灌 JDK 8 的低开销采样分析（CPU/内存/锁/GC/JIT 事件全覆盖；常驻 default 档开销约 1% 量级，profile 档更高、按需叠加），生产环境可常开——「GC 日志 + JFR + 线程栈三件套」是当代 Java 排障的事实标准，比 arthas 更适合「事后复盘」场景（arthas 偏实时交互，JFR 偏录制回放）。容器化时代 arthas 的 attach 有时受限，JFR 反而是更稳的兜底。
+趋势看监控与 `jstat -gcutil`，现场用 `jcmd`（统一入口：线程栈、堆信息、生效参数、JFR）与 `jstack -l`，热点用 async-profiler 火焰图，深挖 heap dump 用 MAT（支配树 retained + Path to GC Roots），在线动态追踪用 Arthas。JFR（JDK 11 开源、8u262 回灌 JDK 8）default 档开销约 1% 量级可常驻，是事后复盘的保险；heap dump 默认请求 Full GC，抓之前先评估停顿与磁盘。
 
-### 5.2 OOM 常见案例（节选自 7 种标准短语）
+### 5.2 OOM 分流原理
 
-> 口径与 33 章、姊妹库 handbook 统一：`OutOfMemoryError:` 共 7 种标准短语（heap space、GC overhead、Metaspace、Compressed class space、unable to create new native thread、Direct buffer memory、Requested array size）；signal 类进程崩溃不是 OOM，单列分流。本节只讲最常见的几类案例。
+口径与 33 章、handbook 统一：`OutOfMemoryError:` 共 7 种标准短语（heap space、GC overhead、Metaspace、Compressed class space、unable to create new native thread、Direct buffer memory、Requested array size）；signal 类进程崩溃不是 OOM，单列分流。原理要点：
 
-**案例 A：Java heap space（堆溢出）**——现象：频繁 Full GC 后抛 OOM。排查：`jmap -dump` 堆转储 + MAT 找支配树大对象、重复对象（经典：缓存无界、SQL 无 limit 全量加载、集合静态持有）。先分「泄漏（内存只增不减）」还是「容量（峰值过大）」：jstat 曲线持续攀升 → 泄漏；涨到峰值稳定 → 容量问题（调堆或优化对象）。
+- **heap space / GC overhead**：先分泄漏（老年代 FGC 后不回落、持续攀升）与容量（涨到平台期）；GC overhead 是 GC 占用 >98% 且回收 <2% 时 JVM 主动保命。
+- **Metaspace / Compressed class space**：动态类生成失控或类加载器泄漏；压缩类空间有独立上限（默认 1G），常先于 Metaspace 总量触顶。
+- **native thread / Direct buffer**：线程数或堆外内存触顶，堆健康不代表进程健康；RSS 远大于 Xmx 是堆外问题签名。
 
-**案例 B：GC overhead limit exceeded**——GC 占用 >98% 且回收 <2%，JVM 主动抛 OOM 保命（防止 CPU 空转）。本质同 A，但堆「还有空间却回收不动」，常见：大量不可达对象的创建速率过高（每秒百万级小对象）。
+### 5.3 CPU 与死锁的判断原理
 
-**案例 C：Metaspace（元空间溢出）**——动态生成类失控：CGLIB 代理类无限生成（如每请求创建 Enhancer）、热部署未卸载（类加载器泄漏）、反射大量生成类。排查：`jcmd <pid> GC.class_stats`（注意默认会请求 Full GC，生产慎用）或类直方图看类加载器数量与每个加载器加载的类数，找出「类加载器数量暴涨」的源头。
+CPU 高先分 us（应用计算/自旋）与 sy（内核：上下文切换、系统调用）；锁自旋计 us 不计 sy。us 高且非 GC 时按「最忙线程 → nid 十六进制 → 线程栈三连拍」定位，单帧不可信；`epollWait`/`park` 等等待线程不耗 CPU。真死锁线程栈有 deadlock 段；假死看 BLOCKED/WAITING 的锁持有链与等待对象区分锁竞争与下游无超时。
 
-**案例 D：unable to create new native thread**——线程数超 OS 限制（ulimit -u）或「线程栈内存 + 堆」超进程内存。排查：`jstack` 数线程、看线程状态分布；常见：线程池无界（Executors.newCachedThreadPool）、每请求建线程、连接池泄漏导致线程等锁堆积。
+### 5.4 内存泄漏原理：ThreadLocal 案例
 
-**隐藏案例 E：Direct buffer memory**——堆外内存超 MaxDirectMemorySize，Netty/DirectByteBuffer 未释放（泄漏检测器会打日志），或堆外被 GC 延迟回收（Cleaner 依赖 GC 触发，堆充足时反而不及时）。
-
-> 图示：OOM 排查决策树
-
-```mermaid
-flowchart TD
-    OOM["线上 OOM 报错<br/>先保命:确认类型与触发点<br/>补开 HeapDumpOnOutOfMemoryError"] --> Type{"OOM 类型?"}
-    Type -- Java heap space<br/>或 GC overhead --> Q1{"jstat GC 曲线走势?"}
-    Q1 -- 老年代持续攀升<br/>只增不减 --> Leak["内存泄漏<br/>jmap -dump 堆转储<br/>MAT 支配树找引用链<br/>谁持有它"]
-    Q1 -- 涨到平台期稳定 --> Cap["容量/峰值问题<br/>jmap -histo 看对象构成<br/>优化对象或调堆"]
-    Type -- Metaspace --> Cl["动态生成类失控<br/>jcmd GC.class_stats 查类加载器数量（默认触发 FGC 慎用）<br/>CGLIB/热部署/反射 三源头"]
-    Type -- unable to create<br/>native thread --> Th["线程数超 OS 限制<br/>jstack 数线程查状态分布<br/>无界线程池/连接池泄漏"]
-    Type -- Direct buffer memory --> Dm["堆外内存泄漏<br/>Netty ByteBuffer 未释放<br/>查泄漏检测器日志"]
-    Leak --> Fix["修复验证:灰度 + 压测复现<br/>先看最近上线变更"]
-    Cap --> Fix
-    Cl --> Fix
-    Th --> Fix
-    Dm --> Fix
-```
-
-### 5.3 CPU 飙升与死锁排查流程
-
-**CPU 飙升标准流程**：1) `top -Hp <pid>` 找最耗 CPU 的线程号（转十六进制）；2) `jstack <pid> | grep -A 30 <hex>` 定位线程栈；3) 常见结论：死循环（业务 bug）、GC 线程繁忙（看 jstat 确认）、锁自旋（JUC 自旋）、正则回溯、序列化热点。进阶：arthas `thread -n 3` 一键找最热线程 + `profiler start`（async-profiler 火焰图，找方法级热点）。
-
-**死锁排查**：1) `jstack` 直接输出 "Found one Java-level deadlock"（JVM 内置检测）；2) 无死锁但「互相等待」的活锁/饥饿要靠 `jstack` 看 BLOCKED 线程的 lock owner 链；3) arthas `thread -b` 找阻塞别人的线程。预防：锁顺序一致、tryLock 超时、避免嵌套锁、用并发容器替代手动锁。
-
-### 5.4 内存泄漏经典案例：ThreadLocal
-
-ThreadLocalMap 的 Entry 继承 WeakReference（key 弱引用），但 **value 是强引用**：线程存活 → ThreadLocalMap 存活 → value 永远可达。key 被 GC 后 Entry 变「key=null 的脏条目」，value 泄漏。典型场景：线程池线程复用 + 业务代码 set 后不 remove（如 traceId、用户上下文）。排查：jmap -histo 看 ThreadLocalMap$Entry 数量与 value 类型。规范：**用完后 finally 里 remove()**，或用 try-with-resources 风格的封装（如 Spring 的 RequestContextHolder 内部处理）。
-
-### 5.4.1 完整演练：老年代持续攀升的泄漏排查
-
-背景：订单服务上线两周，老年代占用稳步爬升，每晚 Full GC 一次，P99 恶化。
-
-1. **确认是泄漏不是容量**：`jstat -gcutil <pid> 1000` 观察——YGC 后老年代占用不回落的持续爬升曲线 = 泄漏；若涨到某平台稳定 = 容量问题，直接进入容量评估；
-2. **抓堆转储**：`jmap -dump:format=b,file=heap.hprof <pid>`（大堆建议分两次，或直接上 MAT 的 OQL 先摸轮廓）；
-3. **MAT 分析**：Leak Suspects 报告 → 支配树找最大保留集 → 看引用链（GC Roots path）。本例：大量 `OrderInfo` 对象被 `HashMap` 持有，HashMap 被某静态 `Cache` 持有；
-4. **定位代码**：Cache 是无界 HashMap +「定时清理」逻辑用了 `System.currentTimeMillis() > expireAt` 判断但**从未真正 remove**（清理条件恒 false 的经典 bug）；
-5. **修复与验证**：换 Caffeine（容量上限 + 淘汰策略），灰度观察老年代曲线两周，确认平台化不再爬升，Full GC 归零。
-
-教训沉淀：静态缓存必须**有界**；「清理逻辑存在但从未触发」比「没有清理」更隐蔽——评审时专门看缓存类的时间条件分支。
+ThreadLocalMap 的 Entry key 是弱引用、**value 是强引用**：线程存活 → map 存活 → value 永远可达，key 被回收后留下脏条目。线程池复用 + set 后不 remove 是经典泄漏，防御是 finally 里 remove。泄漏的通用判据与经典模式清单见 [33 章 §3](33-jvm-production-troubleshooting.md)，MAT 实操见 handbook 04 章。
 
 ### 5.5 本节高频面试题
 
 **Q1：线上 OOM 了，完整排查流程是什么？**
 
-解答：1) 先保命：确认 OOM 类型与触发点（看日志，Heap dump 路径若没开，下次启动前加 `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/data/dump`）；2) 判断泄漏 vs 容量：jstat 观察 GC 曲线——老年代持续攀升不回落 = 泄漏；涨到平台期 = 峰值容量；3) 泄漏：jmap -dump 拿转储，MAT 分析支配树/泄漏疑点，定位「谁持有它」的引用链；4) 容量：评估对象大小构成（-histo 直方图），优化对象（懒加载、分页、缓存淘汰）或调堆；5) 修复验证：灰度 + 压测复现对比。资深加分：先看「最近变更」——上线 diff 往往直接指向根因。
-
-**追问**：没有开 HeapDumpOnOutOfMemoryError 怎么办？——jmap -dump 手动抓（OOM 后进程还活着时）；已挂则只能靠日志与 jstat 历史曲线复盘，并补参数等下次复现。所以生产规范是**默认开启 HeapDumpOnOutOfMemoryError**。
+解答：先读短语分流（§5.2），heap 类分泄漏 vs 容量，泄漏用两次 dump 对比 + MAT 支配树定位引用链，修复后灰度验证；先看最近变更。完整答题框架见 33 章 §2。
 
 **Q2：CPU 100% 但 GC 正常，怎么定位？**
 
-解答：排除 GC 后按「线程 → 方法」两级定位：`top -Hp` 拿到热点线程号（十/十六进制转换），`jstack` 匹配线程栈；多数情况直接看到业务代码死循环/自旋/正则回溯。方法级定位用 async-profiler 火焰图（arthas `profiler start`，30 秒采样即可），看哪个方法占用 CPU 最久。常见结论按概率排序：业务死循环、序列化/加解密热点、日志刷屏（字符串拼接）、锁竞争导致的自旋重试。
+解答：分 us/sy 后按线程→方法两级定位（§5.3），方法级用火焰图。追问：`epollWait` 线程占 CPU 高不可能，等待不耗 CPU，看到说明取样位置不对。
 
-**追问**：线程栈显示 `epollWait`/`park` 的线程占 CPU 高可能吗？——不可能，阻塞/等待的线程不耗 CPU；看到这类栈说明取样位置不对（应该找 RUNNABLE 且栈在业务代码/GC 的线程）。这是判断「会不会看线程栈」的试金石。
+**Q3：Metaspace OOM 的隐藏原因？**
 
-**Q3：Metaspace OOM 的隐藏原因有哪些？怎么快速定位？**
+解答：动态代理类无限生成、类加载器泄漏、脚本引擎动态编译三源头；查类加载器数量与各自加载类数定位暴涨者（`GC.class_stats` 默认触发 FGC，生产慎用）。
 
-解答：三大类：1) 动态代理/字节码生成失控——每请求生成新代理类（CGLIB Enhancer 使用不当）；2) 热部署/动态加载框架未卸载——类加载器被强引用（Spring 容器缓存、静态字段）无法回收；3) 反射/脚本引擎（Groovy）动态编译。快速定位：`jcmd <pid> GC.class_stats`（默认请求 Full GC，生产慎用）看类加载器列表与每个加载器加载类数，数量暴涨的就是源头；配合 `-verbose:class` 看加载日志。修复方向：复用代理/编译缓存、修复加载器引用、显式卸载钩子。
-
-> 💡 **深入排查**：本节覆盖了面试中最常见的排查场景。线上生产环境的完整排查工具箱（jcmd/JFR/Arthas/MAT/async-profiler）、OOM 7 种标准短语全场景（+signal 崩溃分流）、经典泄漏模式、CPU 热点深度分析、堆外内存与容器排查、以及真实故障案例集，请参阅 [33 · JVM 生产问题排查实战](33-jvm-production-troubleshooting.md)。
+> 💡 **深入排查**：答题框架见 [33 · JVM 生产问题排查（面试答题框架版）](33-jvm-production-troubleshooting.md)；操作版见姊妹库 [java-troubleshooting-handbook](https://github.com/regding/java-troubleshooting-handbook)（01 方法论与工具箱、03 OOM、04 泄漏、07 CPU、08 线程锁、10 堆外容器）。
 
 ---
 

@@ -439,7 +439,9 @@ flowchart LR
 - **switch 表达式（12/13 预览 / 14 转正，JEP 361）**：箭头语法无 fall-through、可作表达式返回值；`yield` 返回值。注意与「switch 模式匹配」（17 预览 / 21 转正）区分——表达式本身 14 就已转正；
 - **模式匹配**：instanceof 模式（16 转正）→ switch 模式匹配（21 转正）→ record 模式（21 转正）——解构 + 类型收窄 + 穷尽性检查，是「用类型安全的方式消灭强转与 if-else 链」。
 
-### 7.4 并发革命：虚拟线程与结构化并发（详见 03-concurrency.md 第 9 节）
+### 7.4 并发革命：虚拟线程与结构化并发
+
+> 📌 **canonical 标注**：虚拟线程原理、pinning 与生产治理以 [03 章 §9](03-concurrency.md) 为准，本节只讲它在 Java 版本演进中的位置。
 
 - 虚拟线程（JDK 19 预览 / **21 转正 JEP 444**）：JVM 调度的轻量线程，阻塞时自动从载体线程卸载（unmount），百万级并发成为可能；适合 IO 密集；**JDK 24 JEP 491 修复了 synchronized 导致的 pinning**（见 03 章 §9.1），虚拟线程进入 synchronized 不再钉死载体线程；
 - 结构化并发：`StructuredTaskScope` 让并发任务的「生命周期跟随代码块」、统一错误处理与取消；**JDK 19 孵化 → 21/22/23/24 四次预览（JEP 453/462/480/499）→ 25 第五次预览（JEP 505）→ 26 第六次（JEP 525）/ 27 第七次预览（JEP 533）**；**JEP 543 已列入 JDK 28（2027-03）JEP 清单转正（无预览后缀、API 定型，2026-11 核实）**——第七次预览中 `FailedException` 改为 `ExecutionException`，与 `Future.get()` 异常模型统一；与之配套的 `ScopedValue` 已在 **Java 25 JEP 506 转正**为标准 API。

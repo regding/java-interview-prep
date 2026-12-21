@@ -493,6 +493,8 @@ Spring AOT（Ahead-Of-Time）引擎：
 
 ### 6.4 虚拟线程：在 Boot 中的启用与限制
 
+> 📌 **canonical 标注**：虚拟线程原理与 pinning 以 [03 章 §9](03-concurrency.md) 为准，本节只讲 Boot 中的启用方式与限制。
+
 > 版本注记（2026-12 核对）：虚拟线程是 **Java 21+** 的 JDK 特性，**Java 17 基线本身没有它**；Boot 从 **3.2** 起提供自动配置（3.2 Release Notes 明确「Java 21 + `spring.threads.virtual.enabled=true`」），4.x 沿用同一开关。
 
 ```yaml
