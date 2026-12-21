@@ -54,8 +54,8 @@
 
 - **fail-fast（快速失败）**：`ArrayList/HashMap` 等非并发容器，迭代时检测 `modCount`（结构性修改计数）与迭代器持有的 `expectedModCount` 不一致，立即抛 `ConcurrentModificationException`。注意：`modCount` 只记录结构修改（add/remove/clear），`set` 不改变结构、不触发。
 - **坑点**：单线程下 `list.remove()` 用迭代器自身的 `remove()` 才安全（它会同步 expectedModCount）；`for-each` 里删除必炸。
-- **fail-safe（安全失败）**：`CopyOnWriteArrayList` 迭代器基于**创建时的快照数组**，遍历期间任何修改都不可见——这是"弱一致性"，不是"安全"。`ConcurrentHashMap` 的迭代器同样弱一致：不抛 CME，但可能读不到刚 put 的数据，size 也是近似值。
-- 面试官视角：能说出"fail-safe 容器遍历时读到的是旧数据、size 不准、不能用于强一致场景"才算真懂。
+- **fail-safe（安全失败）**：`CopyOnWriteArrayList` 迭代器基于**创建时的快照数组**，遍历期间任何修改都不可见——这是"弱一致性"，不是"安全"。`ConcurrentHashMap` 的迭代器同样弱一致：不抛 CME，但可能读不到刚 put 的数据，size 在并发修改期间不是线性一致快照（静止时精确）。
+- 面试官视角：能说出"fail-safe 容器遍历时读到的是旧数据、并发下 size 不是一致快照、不能用于强一致场景"才算真懂。
 
 ### 1.3 Arrays / Collections 工具类
 
@@ -84,7 +84,7 @@ A：能（sort 只改元素位置不改变数组长度），但不能增删。`C
 - 为什么 1.5 倍而不是 2 倍：均摊分析下每次扩容的拷贝成本 O(n)，1.5 倍时均摊复杂度仍是 O(1)，但**空间浪费更少**（2 倍会导致最多一半容量闲置）；黄金分割的近似，空间与拷贝次数的最优折中。
 - `add(index, e)`：先 `rangeCheckForAdd`，再 `System.arraycopy` 右移，O(n)；`get(i)` 直接数组下标，O(1)。
 - `remove(int)`：先 `rangeCheck`，取旧值，`System.arraycopy` 左移，**置尾 null 帮助 GC**（`elementData[--size] = null`，JDK 8 源码中的写法，用于避免游离引用；最早引入版本未核实）。
-- 内存泄漏考点：ArrayList 只 `clear()` 不够的场景——如果数组里存的是大对象且你只 remove 部分，被移除位置的引用会被置 null，但**容量不缩**；长期持有大容量 ArrayList 的空壳也会占内存，`trimToSize()` 可手动收缩。
+- 内存泄漏考点（分清两件事）：① 引用释放——`clear()`/`remove()` 会把元素引用置 null，元素对象可被 GC，不存在「clear 了元素还泄漏」；② 容量保留——backing array **容量不缩**，长期持有大容量 ArrayList 空壳仍占数组内存，`trimToSize()` 可手动收缩到 size。
 
 ### 2.2 subList 的坑（资深必踩）
 
@@ -315,7 +315,7 @@ flowchart TD
 ### 4.3 size() 演进
 
 - 1.7：两轮无锁累加 + 不一致则全锁。
-- 1.8：`baseCount` + `CounterCell[]`（LongAdder 思想）。写线程先 CAS 累加 baseCount，失败则给随机 CounterCell 累加（分散热点），size() = baseCount + Σcells。**结果是近似值**——并发下不保证精确，这是弱一致性的体现。
+- 1.8：`baseCount` + `CounterCell[]`（LongAdder 思想）。写线程先 CAS 累加 baseCount，失败则给随机 CounterCell 累加（分散热点），size() = baseCount + Σcells。**并发修改期间是瞬时汇总、不提供线性一致快照；无并发修改时结果精确**——别概括成「近似值」。另注意 `mappingCount()` 与 `size()` 的溢出语义不同（前者返回 long）。
 
 ### 4.4 扩容协助 transfer（1.8 精髓）
 
@@ -441,11 +441,36 @@ class LRUCache<K, V> extends LinkedHashMap<K, V> {
 ```
 
 ```java
-// 方式二：HashMap + 双向链表（线程不安全版，讲清结构即可）
+// 方式二：HashMap + 双向链表（线程不安全版；完整可运行实现与测试见 23 章算法篇）
 class LRUCache<K, V> {
-    // 头尾哨兵节点 + HashMap<K, Node>，get/put 命中节点移到尾部，超容删头部节点
-    // get: 命中 → node 摘出插到 tail；put: 存在则更新并移到尾部，不存在则新建插尾，
-    //      size > cap 时删除 head.next 并同步移除 map 中的 key（O(1) 全流程）
+    private static class Node<K, V> { K key; V val; Node<K, V> prev, next; }
+    private final int capacity;
+    private final java.util.Map<K, Node<K, V>> map = new java.util.HashMap<>();
+    private final Node<K, V> head = new Node<>(), tail = new Node<>(); // 哨兵
+    LRUCache(int capacity) {
+        if (capacity <= 0) throw new IllegalArgumentException("capacity > 0");
+        this.capacity = capacity; head.next = tail; tail.prev = head;
+    }
+    public V get(K key) {
+        Node<K, V> n = map.get(key);
+        if (n == null) return null;
+        moveToTail(n); return n.val;
+    }
+    public void put(K key, V val) {
+        Node<K, V> n = map.get(key);
+        if (n != null) { n.val = val; moveToTail(n); return; }
+        n = new Node<>(); n.key = key; n.val = val;
+        map.put(key, n); addToTail(n);
+        if (map.size() > capacity) {           // 超容删头部（最久未用）
+            Node<K, V> victim = head.next;
+            remove(victim); map.remove(victim.key);
+        }
+    }
+    private void moveToTail(Node<K, V> n) { remove(n); addToTail(n); }
+    private void remove(Node<K, V> n) { n.prev.next = n.next; n.next.prev = n.prev; }
+    private void addToTail(Node<K, V> n) {
+        n.prev = tail.prev; n.next = tail; tail.prev.next = n; tail.prev = n;
+    }
 }
 ```
 
@@ -564,7 +589,7 @@ A：都稳定（按 key 有序）。跳表的实现要点：每层有序链表�
 | 1.7 死循环 | 头插+并发 transfer 成环，CPU 100%；1.8 尾插消除环但仍有覆盖丢失 |
 | CHM 1.7 | Segment 继承 ReentrantLock，默认 16 段；size 两轮无锁+全锁兜底 |
 | CHM 1.8 | 空桶 CAS + 桶头 synchronized；ForwardingNode/helpTransfer 协作扩容 |
-| CHM size() | baseCount + CounterCell（LongAdder 思想），弱一致近似值 |
+| CHM size() | baseCount + CounterCell；并发时非一致快照，静止时精确 |
 | CHM 禁 null | get 返回 null 无法区分不存在与值为 null，CAS 语义二义性 |
 | 红黑树 | 5 性质→高度≤2log(n+1)；插最多 2 旋，删最多 3 旋；TreeMap key 禁 null |
 | 红黑树 vs 跳表 | 单线程红黑树省内存；并发有序 Map/范围查询选跳表 |

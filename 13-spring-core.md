@@ -190,7 +190,7 @@ flowchart TD
 | 侵入性 | 低（JDK 注解，javax/jakarta.annotation） | 高（实现 Spring 接口） | 低（XML/注解指定方法名） |
 | 使用建议 | 现代首选 | 框架内部使用 | 兼容老代码 / 第三方类 |
 
-细节考点：`@PostConstruct` 之所以"最早"，是因为它在 beforeInitialization 阶段执行，而 InitializingBean/init-method 是容器在 invokeInitMethods 里直接调用的；**AOP 代理生成发生在最后（afterInitialization）**，所以代理对象包裹的是"已初始化完成"的目标——这也是 @Async/@Transactional 能工作的前提。prototype 作用域的 Bean 容器**不负责销毁**（只有 DestructionAwareBeanPostProcessor 会执行），销毁回调仅对单例生效。
+细节考点：`@PostConstruct` 之所以"最早"，是因为它在 beforeInitialization 阶段执行，而 InitializingBean/init-method 是容器在 invokeInitMethods 里直接调用的；**AOP 代理生成发生在最后（afterInitialization）**，所以代理对象包裹的是"已初始化完成"的目标——这也是 @Async/@Transactional 能工作的前提。prototype 作用域的 Bean 容器**不负责销毁**：实例交付后容器不再跟踪，`@PreDestroy`/`DisposableBean`/destroy-method 等销毁回调**不会被容器自动调用**（仅显式注册的 destruction callback 等特殊场景另论），销毁回调实际仅对单例生效。
 
 ### 2.3 doCreateBean 关键源码路径（伪代码，非原文）
 
@@ -222,7 +222,7 @@ protected Object doCreateBean(String beanName, RootBeanDefinition mbd, Object[] 
 
 **Q4：prototype 的 Bean 生命周期和单例有什么不同？**
 
-解答：创建阶段完全一样（构造→填充→初始化→afterInit 代理）；差异在销毁：prototype 实例化后容器**不持有、不负责销毁**，只把 `DestructionAwareBeanPostProcessor`（含 @PreDestroy 处理器）执行一遍，用户自己管理释放。所以 prototype + 数据库连接池/线程池这类资源要格外小心——容器不会帮你 close。另外 prototype 每次 getBean 都新建，**不参与循环依赖缓存**（没有提前暴露逻辑）。
+解答：创建阶段完全一样（构造→填充→初始化→afterInit 代理）；差异在销毁：prototype 实例化后容器**不持有、不负责销毁**，`@PreDestroy`/`DisposableBean` 等销毁回调不会由容器自动触发，用户自己管理释放。所以 prototype + 数据库连接池/线程池这类资源要格外小心——容器不会帮你 close。另外 prototype 每次 getBean 都新建，**不参与循环依赖缓存**（没有提前暴露逻辑）。
 
 面试官追问：单例 Bean 里注入 prototype Bean，每次拿到的都是同一个吗？——答：是同一个（注入发生在单例创建时，只注入一次）。要每次拿到新实例：用 `ObjectProvider<T>` / `@Lookup` 方法注入 / `Scope("prototype")` + 代理（`proxyMode = ScopedProxyMode.TARGET_CLASS`）。@Lookup 是 CGLIB 子类化实现的（容器生成子类重写 @Lookup 方法返回新实例），这也是"为什么 @Lookup 不能用在 final 类"的原因。
 
@@ -255,7 +255,7 @@ B 开始创建 → createBeanInstance(B) → 提前暴露 B → populateBean() �
     → 若 A 需要切面：生成 A 的提前代理（否则返回原始 A）→ 存入二级 → 返回
   → B 的属性填充拿到 A（半成品，但方法可用）→ B 初始化完成 → 移入一级
 A 继续 populateBean 拿到 B → A 初始化完成（afterInit 生成最终代理）
-  → 若提前暴露的是原始 A 而最终是代理 A：以最终代理覆盖一级，二级里的旧引用丢弃（B 持有的仍是原始 A，可接受）
+  → 若 A 需要代理：提前暴露时 getEarlyBeanReference 已生成提前代理并存入二级，afterInitialization 返回的正是同一个提前代理（容器记录了 earlyProxyReferences），B 持有的与一级缓存里的是同一个代理，不存在两个 A
 ```
 
 > 图示：A 依赖 B、B 依赖 A 的三级缓存解决过程
@@ -278,7 +278,7 @@ sequenceDiagram
     B-->>C: B 初始化完成 移入一级缓存
     C->>A: A 继续 populateBean 拿到 B
     A-->>C: A 初始化完成 afterInit 生成最终代理
-    C->>C: 最终代理覆盖一级 二级旧引用丢弃
+    C->>C: 提前代理即最终代理 同一实例移入一级
 ```
 
 ### 3.2 为什么是三级缓存而不是二级
@@ -296,7 +296,7 @@ sequenceDiagram
 | 构造器注入循环 | 构造器执行前**对象还不存在**，没有可提前暴露的东西 | `BeanCurrentlyInCreationException`（提示"Requested bean is currently in creation"） |
 | @Async 循环依赖 | 代理由 AsyncAnnotationBeanPostProcessor 在 afterInit 生成，与提前暴露的原始对象不一致 | 启动报错：`...injected into other beans...in its raw version...but has eventually been wrapped` |
 | prototype 循环 | 不进单例缓存 | 递归创建直到栈溢出 |
-| Spring Boot 2.6+ | 默认 `spring.main.allow-circular-references=false` | 直接启动失败（官方态度：循环依赖是坏味道，要求重构） |
+| Spring Boot 2.6+ | 默认 `spring.main.allow-circular-references=false` | 直接启动失败（默认禁用即表明循环依赖被视为坏味道，要求重构） |
 
 @Async 报错原理值得展开：提前暴露阶段没有 Async 代理，A 被 B 注入的是原始 A；A 走完生命周期后 afterInit 生成 Async 代理——容器发现 `earlySingletonReference != bean`（被包装过），且早期引用已被其他 Bean 持有，直接抛异常。**本质：三级缓存只兼容"提前暴露的代理 == 最终代理"的场景（AOP 的提前代理和最终代理是同一个），不兼容"最终才生成代理"的场景（@Async）。**
 
@@ -553,7 +553,7 @@ publishEvent(ApplicationEvent)
 | refresh 12 步 | ⑤后处理器先于⑥实例化后处理器；⑨起容器先于⑪实例化 Bean；异常走 destroyBeans+cancelRefresh |
 | 生命周期顺序 | 构造→填充→Aware→beforeInit→@PostConstruct→afterPropertiesSet→init-method→afterInit(AOP)→销毁逆序 |
 | 三种初始化回调 | @PostConstruct 最早（BPP 调）、InitializingBean 次之、init-method 最晚（容器直调） |
-| prototype 销毁 | 容器不负责销毁，仅执行 DestructionAwareBeanPostProcessor |
+| prototype 销毁 | 容器不跟踪不销毁，@PreDestroy 等回调不自动触发，调用方自理 |
 | 三级缓存 | 一级成品/二级半成品/三级延迟工厂；ObjectFactory 把"是否代理"推迟到被引用时 |
 | 为什么三级 | 二级必须提前决定代理与否：早放原对象=双实例切面失效，早放代理=无谓代理 |
 | 救不了的循环 | 构造器（没对象可暴露）、@Async（代理晚生成，raw 引用冲突）、Boot2.6+ 默认禁 |

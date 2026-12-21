@@ -158,17 +158,17 @@
 4. **系统设计有框架**：需求澄清 → 容量预估 → 架构图 → 核心流程 → 高可用 → 扩展性 → 风险与取舍，缺一不可（见 18 章方法论）。
 5. **主动暴露深度**：资深面试官更怕「什么都答得浅」，宁可少答两个题，也要把一个题挖到源码和权衡层面。
 
-## 五、生产状态（2026-12-08）
+## 五、生产状态（2026-12-21）
 
 | 文件 | 行数 | mermaid 图 | 状态 |
 |---|---|---|---|
 | [00-prerequisite.md](00-prerequisite.md) | 447 | 1 | ✅ 初学者入口 |
-| [01-java-core.md](01-java-core.md) | 541 | 3 | ✅ |
-| [02-jvm.md](02-jvm.md) | 566 | 4 | ✅ |
-| [03-concurrency.md](03-concurrency.md) | 617 | 4 | ✅ |
-| [04-collections-src.md](04-collections-src.md) | 582 | 4 | ✅ |
-| [05-mysql.md](05-mysql.md) | 615 | 4 | ✅ |
-| [06-redis.md](06-redis.md) | 599 | 5 | ✅ |
+| [01-java-core.md](01-java-core.md) | 542 | 3 | ✅ |
+| [02-jvm.md](02-jvm.md) | 568 | 4 | ✅ |
+| [03-concurrency.md](03-concurrency.md) | 618 | 4 | ✅ |
+| [04-collections-src.md](04-collections-src.md) | 607 | 4 | ✅ |
+| [05-mysql.md](05-mysql.md) | 626 | 4 | ✅ |
+| [06-redis.md](06-redis.md) | 608 | 5 | ✅ |
 | [07-elasticsearch.md](07-elasticsearch.md) | 551 | 4 | ✅ |
 | [08-kafka.md](08-kafka.md) | 563 | 4 | ✅ |
 | [09-rocketmq-rabbitmq.md](09-rocketmq-rabbitmq.md) | 545 | 4 | ✅ |
@@ -178,7 +178,7 @@
 | [13-spring-core.md](13-spring-core.md) | 577 | 4 | ✅ |
 | [14-spring-boot.md](14-spring-boot.md) | 597 | 4 | ✅ |
 | [15-spring-cloud-mybatis.md](15-spring-cloud-mybatis.md) | 627 | 5 | ✅ |
-| [16-distributed-basics.md](16-distributed-basics.md) | 644 | 6 | ✅ |
+| [16-distributed-basics.md](16-distributed-basics.md) | 648 | 6 | ✅ |
 | [17-high-concurrency.md](17-high-concurrency.md) | 574 | 5 | ✅ |
 | [18-system-design-methodology.md](18-system-design-methodology.md) | 569 | 5 | ✅ |
 | [19-system-design-cases-1.md](19-system-design-cases-1.md) | 602 | 7 | ✅ |
@@ -195,6 +195,6 @@
 | [30-data-api-design.md](30-data-api-design.md) | 490 | 3 | ✅ |
 | [31-ai-system-architecture.md](31-ai-system-architecture.md) | 614 | 8 | ✅ |
 | [32-emerging-trends.md](32-emerging-trends.md) | 228 | 0 | ✅ |
-| [33-jvm-production-troubleshooting.md](33-jvm-production-troubleshooting.md) | 475 | 4 | ✅ |
+| [33-jvm-production-troubleshooting.md](33-jvm-production-troubleshooting.md) | 477 | 4 | ✅ |
 
-**合计**：34 章（含 00 前置知识章）+ 总览，共 **18,099 行**；全库 **146 张 mermaid 流程图/时序图/状态机图**；**500+ 道面试题**（含详细解答与追问）。另有[「合并版-全部章节.md」](合并版-全部章节.md) 单文件版，方便连续阅读或转存。
+**合计**：34 章（含 00 前置知识章）+ 总览，共 **18,154 行**；全库 **146 张 mermaid 流程图/时序图/状态机图**；**500+ 道面试题**（含详细解答与追问）。另有[「合并版-全部章节.md」](合并版-全部章节.md) 单文件版，方便连续阅读或转存。

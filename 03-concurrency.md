@@ -139,10 +139,11 @@ stateDiagram-v2
     S1 --> S2: 其他线程竞争<br/>撤销偏向锁 膨胀
     S2 --> S0: 释放锁<br/>CAS 还原 Mark Word
     S2 --> S3: 自旋失败/竞争激烈<br/>膨胀为 ObjectMonitor<br/>线程 park 阻塞
-    S3 --> S2: 竞争降低<br/>恢复自旋路径
     S1 --> S0: JDK 15+ 偏向锁默认禁用<br/>升级路径直接 无锁→轻量
     S3 --> [*]: 锁对象被回收
 ```
+
+> 注：重量级锁不会因「竞争降低」自动降回轻量级自旋路径——经典锁升级模型没有这条边。现代 HotSpot 有 monitor deflation（空闲 monitor 回收）等机制，与降回轻量级不是一回事，且依赖 JDK 版本，面试别画这条降级边。
 
 ### 2.3 JIT 的锁优化
 
@@ -171,7 +172,7 @@ stateDiagram-v2
 ### 3.1 volatile 语义：可见性 + 有序性，不含原子性
 
 - **可见性**：volatile 写 happens-before 后续读（JMM 规则）——写后强制刷新主内存，读前强制从主内存取；
-- **有序性**：JMM 对 volatile 读写前后加内存屏障约束（编译器/CPU 层）：写前 StoreStore、写后 StoreLoad；读后 LoadLoad/LoadStore。x86 实现：volatile 写编译为带 `lock` 前缀的指令（锁总线/缓存行），天然带全屏障；
+- **有序性**：先讲 JMM 语义——volatile 写 happens-before 后续读，JMM 对 volatile 读写前后加内存屏障约束（编译器/CPU 层）：写前 StoreStore、写后 StoreLoad；读后 LoadLoad/LoadStore。具体指令是实现细节：x86 上 volatile 读通常是普通 load，volatile 写常见实现之一是 `mov + lock addl`（或 mfence 等序列，取决于 JDK、CPU 与优化），不能把 JMM 屏障语义等同于某一条 lock 前缀指令；
 - **不保证原子性**：`volatile int i; i++` 是读-改-写三步，两个线程交错会丢更新——「volatile 不能替代 synchronized/atomic」是必考题；
 - 适用场景：状态标志（`running`）、双检锁、发布不可变对象引用。
 
@@ -300,7 +301,7 @@ sequenceDiagram
 - 乐观读不真正加锁：拿到 stamp → 读数据 → `validate(stamp)` 校验期间有无写发生；有则重试或升级悲观读；
 - 优势：读读场景零锁开销（连读锁的原子计数都省了），适合「读多写极少且读操作快」；
 - 限制：**不可重入**、不支持 Condition、乐观读校验失败要重读（写频繁场景会退化）；
-- 实现要点：state 用位标记写锁占用，写锁获取失败先自旋（有限次）再阻塞，读锁用「读节点链表」记录等待者（不适用 AQS 的共享计数，因为要支持乐观读）。
+- 实现要点：核心是 `state` 位段布局——低位 `WBIT` 表示写锁占用、高位 `RBITS` 段做读锁计数，乐观读返回的 stamp 就是 state 的快照，`validate` 比对 stamp 是否变化；写锁获取失败先自旋（有限次）再入等待队列阻塞，等待者用内部队列节点管理（不是 AQS 的共享计数模型）；还支持 `tryConvertToWriteLock` 把乐观读/读锁尝试升级为写锁。
 
 ### 5.4 Condition：精确唤醒的等待队列
 
@@ -356,7 +357,7 @@ JDK 7 用**分段锁**（Segment 数组，每段一把锁，默认 16 段）；J
 - **结构**：Node 数组 + 链表/红黑树，锁粒度细化为**单个桶头节点**（synchronized 锁住桶头），空桶用 **CAS** 直接插入（无锁路径）；
 - **putVal 流程**：计算 hash → 空桶 CAS 插入 → 非空 synchronized(桶头) 插入链表/树 → 链表长度 ≥8 且数组 ≥64 时树化（红黑树，防 hash 冲突退化）；<6 退化为链表；
 - **扩容**：多线程**协助扩容**——transfer 阶段旧桶迁移后放 ForwardingNode 标记，新线程 put 遇到 ForwardingNode 会加入迁移（sizeCtl 负数表示扩容中，低位移位记录参与线程数）；
-- **size()**：baseCount + CounterCell 数组（高并发下分散计数，读时求和，近似值）；
+- **size()**：baseCount + CounterCell 数组（高并发下分散计数，读时求和）；并发修改期间是瞬时汇总、不提供线性一致快照，**无并发修改时结果精确**，别概括成「近似值」；
 - **弱一致性迭代器**：遍历不抛 ConcurrentModificationException，可能看到遍历开始后的修改（也可能看不到）——这是「弱一致」的含义；
 - **不允许 null key/value**（区别于 HashMap）：因为并发下无法区分「值为 null」与「不存在」（get 返回 null 无法判断，而 containsKey 检查在并发下不可靠）；
 - 其他要点：get 无锁（Node 的 val/next 是 volatile）、LongAdder 式计数、树节点 TreeBin 头节点锁。
@@ -587,7 +588,7 @@ flowchart TD
 | wait/notify | 必须在 synchronized 内；while 循环防虚假唤醒 |
 | 锁升级 | 轻量(CAS+自旋)→重量(Monitor)；偏向锁 15 废弃/18 移除(JDK-8256425) |
 | 锁消除/粗化 | JIT 层优化：逃逸分析消锁、相邻加锁合并 |
-| volatile | 可见性+有序性，不保证原子性，x86 用 lock 前缀 |
+| volatile | 可见性+有序性（JMM happens-before），不保证原子性；x86 指令序列是实现细节 |
 | CAS | 硬件 cmpxchg；ABA 用 AtomicStampedReference |
 | LongAdder | 分段 cell 计数，写吞吐高、读近似 |
 | AQS | state + CLH 变体队列 + 模板方法，JUC 基石 |
