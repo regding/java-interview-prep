@@ -378,6 +378,8 @@ A：击穿是**单个热点 key** 过期瞬间的并发放大（并发打到同�
 
 ## 七、分布式锁
 
+> 📌 **canonical 标注**：分布式锁的原理（一致性边界、Redlock 争议、fencing token、选型）以 [16 章 §5 分布式锁深度](16-distributed-basics.md) 为准，本节只讲 Redis 实现（SET NX EX、Lua 解锁、Redisson 看门狗）。
+
 ### 7.1 SETNX 的演进
 
 - 原始：`SETNX key value`（有则失败）→ 问题：无过期时间，**死锁**（持有者崩溃锁永不释放）。

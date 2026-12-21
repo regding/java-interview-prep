@@ -385,6 +385,8 @@ flowchart TD
 
 ## 6. Java + AI 新趋势
 
+> 📌 **canonical 标注**：虚拟线程原理与生产治理以 [03 章 §9](03-concurrency.md) 为准（云原生多实例场景的并发模型选择亦见该节），本章不重复展开。
+
 ### 6.1 LangChain4j 与 Spring AI
 
 - **LangChain4j**：Java 版的 LLM 编排框架，对标 Python 的 LangChain：统一 LLM 供应商抽象（OpenAI/通义/文心/本地 Ollama）、对话记忆、工具调用（Function Calling）、RAG 组件（加载/切分/嵌入/检索）、AI Service（用注解声明式定义「用自然语言调用的方法」）；
