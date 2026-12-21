@@ -90,7 +90,7 @@
 | [30-data-api-design.md](30-data-api-design.md) | 数据分层架构/湖仓一体/CDC/RESTful 深度/gRPC/GraphQL/API 治理 | ●●● | 05/12 |
 | [31-ai-system-architecture.md](31-ai-system-architecture.md) | LLM 推理架构/RAG 全链路/Agent 架构模式/Java AI 生态/AI 系统陷阱 | ●●● | 21 AI 节更佳 |
 | [32-emerging-trends.md](32-emerging-trends.md) | 虚拟线程生产实践/AI 编码协同/可观测性新趋势/Java+AI·MCP/Java 25~28 热点 | ●●● | 03 §9、29 |
-| [33-jvm-production-troubleshooting.md](33-jvm-production-troubleshooting.md) | 排查方法论与工具箱/OOM 全场景 8 种/内存泄漏 Top10/CPU 飙高排查（堆外容器·案例集·参数速查见姊妹库 handbook） | ●●●●● | 02 |
+| [33-jvm-production-troubleshooting.md](33-jvm-production-troubleshooting.md) | 排查方法论与工具箱/OOM 全场景 7 种/内存泄漏 Top10/CPU 飙高排查（堆外容器·案例集·参数速查见姊妹库 handbook） | ●●●●● | 02 |
 
 ## 三、学习路线图
 
@@ -158,43 +158,59 @@
 4. **系统设计有框架**：需求澄清 → 容量预估 → 架构图 → 核心流程 → 高可用 → 扩展性 → 风险与取舍，缺一不可（见 18 章方法论）。
 5. **主动暴露深度**：资深面试官更怕「什么都答得浅」，宁可少答两个题，也要把一个题挖到源码和权衡层面。
 
-## 五、生产状态（2026-12-21）
+## 五、更新状态（2026-12-21）
+
+> 每章章首标注「主讲版本 + 核实日期」，章末「来源与版本」小节给出官方出处；实质性更新记录见 [CHANGELOG.md](CHANGELOG.md)。下表行数/图数由 `tools/refresh_readme_status.py` 按磁盘实测生成。
 
 | 文件 | 行数 | mermaid 图 | 状态 |
 |---|---|---|---|
-| [00-prerequisite.md](00-prerequisite.md) | 447 | 1 | ✅ 初学者入口 |
-| [01-java-core.md](01-java-core.md) | 542 | 3 | ✅ |
-| [02-jvm.md](02-jvm.md) | 568 | 4 | ✅ |
-| [03-concurrency.md](03-concurrency.md) | 618 | 4 | ✅ |
-| [04-collections-src.md](04-collections-src.md) | 607 | 4 | ✅ |
-| [05-mysql.md](05-mysql.md) | 626 | 4 | ✅ |
-| [06-redis.md](06-redis.md) | 608 | 5 | ✅ |
-| [07-elasticsearch.md](07-elasticsearch.md) | 551 | 4 | ✅ |
-| [08-kafka.md](08-kafka.md) | 563 | 4 | ✅ |
-| [09-rocketmq-rabbitmq.md](09-rocketmq-rabbitmq.md) | 545 | 4 | ✅ |
-| [10-zookeeper.md](10-zookeeper.md) | 533 | 5 | ✅ |
-| [11-netty.md](11-netty.md) | 501 | 5 | ✅ |
-| [12-dubbo-nginx.md](12-dubbo-nginx.md) | 503 | 4 | ✅ |
-| [13-spring-core.md](13-spring-core.md) | 577 | 4 | ✅ |
-| [14-spring-boot.md](14-spring-boot.md) | 597 | 4 | ✅ |
-| [15-spring-cloud-mybatis.md](15-spring-cloud-mybatis.md) | 627 | 5 | ✅ |
-| [16-distributed-basics.md](16-distributed-basics.md) | 648 | 6 | ✅ |
-| [17-high-concurrency.md](17-high-concurrency.md) | 574 | 5 | ✅ |
-| [18-system-design-methodology.md](18-system-design-methodology.md) | 569 | 5 | ✅ |
-| [19-system-design-cases-1.md](19-system-design-cases-1.md) | 602 | 7 | ✅ |
-| [20-system-design-cases-2.md](20-system-design-cases-2.md) | 629 | 9 | ✅ |
-| [21-cloud-native-bigdata.md](21-cloud-native-bigdata.md) | 492 | 4 | ✅ |
-| [22-engineering-practice.md](22-engineering-practice.md) | 525 | 4 | ✅ |
-| [23-algorithms.md](23-algorithms.md) | 613 | 4 | ✅ |
-| [24-senior-architect-skills.md](24-senior-architect-skills.md) | 484 | 3 | ✅ |
-| [25-interview-question-bank.md](25-interview-question-bank.md) | 551 | 4 | ✅ |
-| [26-github-repos-books.md](26-github-repos-books.md) | 203 | 0 | ✅ |
-| [27-event-driven-cqrs.md](27-event-driven-cqrs.md) | 483 | 6 | ✅ |
-| [28-architecture-patterns.md](28-architecture-patterns.md) | 487 | 5 | ✅ |
-| [29-observability-sre.md](29-observability-sre.md) | 472 | 5 | ✅ |
-| [30-data-api-design.md](30-data-api-design.md) | 490 | 3 | ✅ |
-| [31-ai-system-architecture.md](31-ai-system-architecture.md) | 614 | 8 | ✅ |
-| [32-emerging-trends.md](32-emerging-trends.md) | 228 | 0 | ✅ |
-| [33-jvm-production-troubleshooting.md](33-jvm-production-troubleshooting.md) | 477 | 4 | ✅ |
+| [00-prerequisite.md](00-prerequisite.md) | 458 | 1 | ✅ 初学者入口 |
+| [01-java-core.md](01-java-core.md) | 554 | 3 | ✅ |
+| [02-jvm.md](02-jvm.md) | 580 | 4 | ✅ |
+| [03-concurrency.md](03-concurrency.md) | 629 | 4 | ✅ |
+| [04-collections-src.md](04-collections-src.md) | 618 | 4 | ✅ |
+| [05-mysql.md](05-mysql.md) | 637 | 4 | ✅ |
+| [06-redis.md](06-redis.md) | 619 | 5 | ✅ |
+| [07-elasticsearch.md](07-elasticsearch.md) | 562 | 4 | ✅ |
+| [08-kafka.md](08-kafka.md) | 574 | 4 | ✅ |
+| [09-rocketmq-rabbitmq.md](09-rocketmq-rabbitmq.md) | 556 | 4 | ✅ |
+| [10-zookeeper.md](10-zookeeper.md) | 544 | 5 | ✅ |
+| [11-netty.md](11-netty.md) | 512 | 5 | ✅ |
+| [12-dubbo-nginx.md](12-dubbo-nginx.md) | 514 | 4 | ✅ |
+| [13-spring-core.md](13-spring-core.md) | 588 | 4 | ✅ |
+| [14-spring-boot.md](14-spring-boot.md) | 608 | 4 | ✅ |
+| [15-spring-cloud-mybatis.md](15-spring-cloud-mybatis.md) | 638 | 5 | ✅ |
+| [16-distributed-basics.md](16-distributed-basics.md) | 659 | 6 | ✅ |
+| [17-high-concurrency.md](17-high-concurrency.md) | 585 | 5 | ✅ |
+| [18-system-design-methodology.md](18-system-design-methodology.md) | 580 | 5 | ✅ |
+| [19-system-design-cases-1.md](19-system-design-cases-1.md) | 612 | 7 | ✅ |
+| [20-system-design-cases-2.md](20-system-design-cases-2.md) | 639 | 9 | ✅ |
+| [21-cloud-native-bigdata.md](21-cloud-native-bigdata.md) | 503 | 4 | ✅ |
+| [22-engineering-practice.md](22-engineering-practice.md) | 536 | 4 | ✅ |
+| [23-algorithms.md](23-algorithms.md) | 624 | 4 | ✅ |
+| [24-senior-architect-skills.md](24-senior-architect-skills.md) | 494 | 3 | ✅ |
+| [25-interview-question-bank.md](25-interview-question-bank.md) | 563 | 4 | ✅ |
+| [26-github-repos-books.md](26-github-repos-books.md) | 213 | 0 | ✅ |
+| [27-event-driven-cqrs.md](27-event-driven-cqrs.md) | 494 | 6 | ✅ |
+| [28-architecture-patterns.md](28-architecture-patterns.md) | 498 | 5 | ✅ |
+| [29-observability-sre.md](29-observability-sre.md) | 483 | 5 | ✅ |
+| [30-data-api-design.md](30-data-api-design.md) | 501 | 3 | ✅ |
+| [31-ai-system-architecture.md](31-ai-system-architecture.md) | 626 | 8 | ✅ |
+| [32-emerging-trends.md](32-emerging-trends.md) | 239 | 0 | ✅ |
+| [33-jvm-production-troubleshooting.md](33-jvm-production-troubleshooting.md) | 488 | 4 | ✅ |
 
-**合计**：34 章（含 00 前置知识章）+ 总览，共 **18,154 行**；全库 **146 张 mermaid 流程图/时序图/状态机图**；**500+ 道面试题**（含详细解答与追问）。另有[「合并版-全部章节.md」](合并版-全部章节.md) 单文件版，方便连续阅读或转存。
+**合计**：34 章（含 00 前置知识章）+ 总览，共 **18,528 行**；全库 **146 张 mermaid 流程图/时序图/状态机图**；**约 500 道面试题**（按 `**Q` 编号计数 485 处，含详细解答与追问展开）。另有[「合并版-全部章节.md」](合并版-全部章节.md) 单文件版，方便连续阅读或转存。
+
+---
+
+## 六、姊妹库：生产问题排查手册
+
+本库解决「面试时讲得清」，姊妹库 [java-troubleshooting-handbook](https://github.com/regding/java-troubleshooting-handbook) 解决「线上出事时照做不出错」：JVM 内存/GC/CPU/线程/类加载问题的症状快查、定位命令与解决方案。两库分工：**生产排查的事实与命令以 handbook 为权威源**，本库 [33 章](33-jvm-production-troubleshooting.md) 是其面试答题框架版；系统复习与面试准备以本库为准。
+
+## 七、勘误与反馈
+
+发现事实错误、版本过期或链接失效，欢迎提 [Issue](https://github.com/regding/java-interview-prep/issues)：请附**章节文件 + 行号（或小节标题）+ 你认为正确的说法及来源链接**（官方文档/JEP/release notes 优先）。确认后会修正并记入 [CHANGELOG.md](CHANGELOG.md)。版本类断言请先对照该章章首「主讲版本/核实日期」与章末「来源与版本」——过期补丁号与事实错误都欢迎报。
+
+## 八、许可证
+
+双许可（2026-12-21 起，详见 [LICENSE](LICENSE)）：**文档**（README、各章节与合并版等）采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，可自由分享与演绎（含商业用途），须署名作者 regding 并附本仓库链接、标明修改；**`tools/` 脚本**采用 MIT 许可证。此前已按 MIT 获得副本者既有权利不受影响。

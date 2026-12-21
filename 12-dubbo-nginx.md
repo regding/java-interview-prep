@@ -2,6 +2,8 @@
 [⬅️ 上一章](11-netty.md) · [📖 返回目录](README.md) · [➡️ 下一章](13-spring-core.md)
 # 12 · Dubbo 与 Nginx 详解（资深向）
 
+> 主讲版本：Apache Dubbo 3.3（截至 2026-12，3.3.7 为稳定线最新）与 Nginx 1.30 stable / 1.31 mainline；核实日期：2026-12-21
+
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。Dubbo 与 Nginx 是「RPC 框架」与「接入层网关」两个方向上的经典：Dubbo 考的是「SPI 机制、暴露/引用流程、集群容错、服务治理」这条从源码到架构的推理链；Nginx 考的是「master-worker 事件驱动、负载均衡、反向代理缓存、限流安全、高可用、性能调优」这条从原理到运维的落地链。把这两个组件讲透，等于把「服务内部怎么调、流量入口怎么扛」两条线都立住了。
 > 🧭 初学者前置：11 章 Netty（Dubbo 底层通信）+ 13 章 AOP（Dubbo SPI 大量使用反射与代理）。
 
@@ -217,7 +219,7 @@ flowchart TD
 - **应用级服务发现**：2.x 的「接口级注册」在服务多时爆炸（接口数 × 实例数），3.x 改为「**应用级注册 + 接口映射**」（应用名 ↔ 接口列表），注册数据量降一个数量级，**适配 Nacos 等云原生注册中心**；
 - **Triple 协议**：基于 HTTP/2 + gRPC 兼容，支持**流式调用**（客户端流/服务端流/双向流）、跨语言（gRPC 生态互调），向云原生靠拢；
 - **Mesh 化**：支持 Service Mesh 数据面（Triple 协议天然适配），Proxyless 模式——Dubbo 3 是「从 RPC 框架向云原生服务框架演进」的答卷。
-- **版本现状（2026-11 核实）**：稳定线最新 **3.3.7**（2026-10-26），3.2 维护线到 3.2.20；官方 Roadmap 明确 **3.3 起 Dubbo3 进入长期稳定维护阶段**（只做稳定性不加新功能），「Dubbo4」仅为探索方向、**Maven Central 无任何 4.x 版本**——面试别把 4.0 当已发布事实。Triple 协议与 rest 的整合是 3.3 内部演进项。
+- **版本现状（截至 2026-12 核实）**：稳定线 **3.3.7** 为最新（2026-10-26），3.2 维护线到 3.2.20；官方 Roadmap 明确 **3.3 起 Dubbo3 进入长期稳定维护阶段**（只做稳定性不加新功能），「Dubbo4」仅为探索方向、**Maven Central 无任何 4.x 版本**——面试别把 4.0 当已发布事实。Triple 协议与 rest 的整合是 3.3 内部演进项。
 
 ### 5.3 与 Spring Cloud 对比选型
 
@@ -449,7 +451,7 @@ flowchart TD
 
 - `sendfile on`（内核态发文件，零拷贝）+ `tcp_nopush on`（sendfile 时攒包，配合 gzip 后一次发）+ `tcp_nodelay on`（小包即发，注意与 tcp_nopush 的配合语义：keepalive 连接上 tcp_nodelay 生效）；
 - **HTTP/2**：`listen 443 ssl; http2 on;`（**1.25.1 起 http2 是独立指令，listen 上的 http2 参数已弃用**）；HTTP/2 三大特性：**多路复用**（一连接并发多请求，解决队头阻塞）、**HPACK 头部压缩**、**服务端推送**（实践中少用，多数场景关闭）；
-- **HTTP/3（QUIC）与版本现状（2026-11 核实）**：v3 模块自 1.25.1 起随包内置，但**默认仍未启用**——需 `listen 443 quic reuseport;` + `ssl` 显式配置（"HTTP/3 默认开启"是错误说法）；当前 stable 1.30.8、mainline 1.31.10（2026-11 核实）；master-worker/epoll/limit_req 等架构考点跨版本不变。
+- **HTTP/3（QUIC）与版本现状（截至 2026-11 核实）**：v3 模块自 1.25.1 起随包内置，但**默认仍未启用**——需 `listen 443 quic reuseport;` + `ssl` 显式配置（"HTTP/3 默认开启"是错误说法）；当前 stable 1.30.8、mainline 1.31.10（2026-11 核实）；master-worker/epoll/limit_req 等架构考点跨版本不变。
 - HTTP/2 注意点：**TLS 是前提**（主流实现 h2 走 TLS/ALPN）；多路复用下「慢请求仍会占连接资源」；`http2_max_concurrent_streams` 限制流数；升级后**连接数大幅下降**（原 N 连接 → 1 连接），内存占用下降但单连接吞吐要求更高。
 
 ### 本节高频面试题
@@ -496,6 +498,15 @@ flowchart TD
 | 高可用 | keepalived VRRP 主备 VIP 漂移；秒级 RTO、备机闲置、防脑裂三件套 |
 | 性能调优 | worker=核数、句柄三处调、epoll+multi_accept、内核四参数 |
 | HTTP/2 | 多路复用+HPACK；1.25.1+ 用 http2 on 指令；TLS 前提 |
+
+
+## 来源与版本
+
+- [Apache Dubbo 官方站](https://dubbo.apache.org/en/)：SPI、协议（Triple）、集群容错与 Roadmap
+- [Nginx 官方文档](https://nginx.org/en/docs/)：负载均衡、限流、HTTP/2 与 HTTP/3 模块
+- 版本状态以两项目官方发布页为准
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

@@ -2,6 +2,8 @@
 [⬅️ 上一章](14-spring-boot.md) · [📖 返回目录](README.md) · [➡️ 下一章](16-distributed-basics.md)
 # 15 · Spring Cloud 微服务与 MyBatis
 
+> 主讲版本：Spring Cloud 2025.1 Oakwood / 2026.0（对应 Boot 4.2）与 MyBatis 3.6；核实日期：2026-12-21
+
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章覆盖两大块：Spring Cloud 微服务全链路（注册/配置/调用/网关/治理/追踪）与 MyBatis 源码级原理（动态代理/缓存/插件）。面试落点：注册中心选型权衡（AP vs CP）、配置动态刷新机制、Feign/Gateway 的原理与坑、Sentinel 的统计模型，以及 MyBatis 四大对象与两级缓存的生命周期。
 > 🧭 初学者前置：14 章 Boot + 16 章 CAP 节（注册中心选型的理论根基）。
 
@@ -430,7 +432,7 @@ SpanId：链路中每个调用的单元 ID（父 Span → 子 Span 树形结构�
 
 ## 8. MyBatis 核心原理
 
-> 版本注记（2026-11 核实）：MyBatis 核心最新 **3.6.0**（2026-10-23，**基线升至 Java 11**；3.5 维护线止于 3.5.19/Java 8）；适配层按 Boot 版本选线——Boot 3.x 项目用 mybatis-spring-boot-starter **3.0.5**，**Boot 4.x 项目用 starter 4.x（当前 4.1.0）**；`starter 3.x 对应 Boot 3/4` 的说法不成立。
+> 版本注记（2026-11 核实）：截至 2026-12，MyBatis 核心 **3.6.0** 为最新（2026-10-23，**基线升至 Java 11**；3.5 维护线止于 3.5.19/Java 8）；适配层按 Boot 版本选线——Boot 3.x 项目用 mybatis-spring-boot-starter **3.0.5**，**Boot 4.x 项目用 starter 4.x（截至 2026-12 为 4.1.0）**；`starter 3.x 对应 Boot 3/4` 的说法不成立。
 
 ### 8.1 Mapper 动态代理与一次查询的完整链路
 
@@ -620,6 +622,15 @@ Interceptor（实现 org.apache.ibatis.plugin.Interceptor）
 | 插件机制 | 只拦四大对象方法；@Intercepts+@Signature；多插件按注册顺序嵌套 |
 | PageHelper | ThreadLocal 传参 + count 改写 + 方言 limit；startPage 后必须紧跟查询，防串页 |
 | MyBatis-Plus | AbstractMethod 注入通用 SQL；条件构造器=类型安全 SQL 片段；逻辑删除/乐观锁是隐式行为 |
+
+
+## 来源与版本
+
+- [Spring Cloud 项目页](https://spring.io/projects/spring-cloud)：release train 与 Boot 对应关系
+- [MyBatis 官方文档](https://mybatis.org/mybatis-3/)：动态代理、缓存、插件机制
+- Nacos / Sentinel / Seata / OpenFeign 以各自官方文档与发布说明为准
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

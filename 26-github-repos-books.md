@@ -2,6 +2,8 @@
 [⬅️ 上一章](25-interview-question-bank.md) · [📖 返回目录](README.md) · [➡️ 下一章](27-event-driven-cqrs.md)
 # 26. 优质资源整合：GitHub 精选仓库 + 经典书单 + 学习路线
 
+> 主讲版本：资源清单（截至 2026-12；仓库活跃度与版本以各项目主页为准）；核实日期：2026-12-21
+
 > 本章精选 GitHub 上与 Java 后端/分布式/系统设计/面试直接相关的优质仓库，
 > 按「面试复习价值」分类整理；另附经典书单与刷题路线。标注 ⭐ 的为高优先级。
 > 🧭 初学者提示：本章是「资深者的收藏夹」，初学者不必通读——直接跳 §七 经典书单的「三本入门排序」与 §八 刷题路线即可，其余等需要时再当索引用。
@@ -196,6 +198,14 @@ zhiyong0804/net_io（IO 模型详解）、grpc/grpc-go、antirez/sds、jamesrout
 - 系统/工具类（vim、nvim-config、ohmyzsh、linux、qemu、FFmpeg、vcpkg、git、curl）：工程效率。
 - C/C++/编译器/OS 类（9cc、mal、db_tutorial、os-tutorial、linux、torvalds/linux、rust、racket、godot）：底层兴趣，深度话题素材。
 - 其他（free-for-dev、howto-make-more-money、programmer-job-blacklist、996.ICU、run 润学）：职业与合规话题，面试「为什么离职」可参考但谨慎使用。
+
+
+## 来源与版本
+
+- 各仓库的版本、许可证与维护状态以其 GitHub 主页为准，本章不做逐项核实
+- 书单版本以出版社页面为准
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

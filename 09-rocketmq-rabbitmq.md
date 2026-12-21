@@ -2,6 +2,8 @@
 [⬅️ 上一章](08-kafka.md) · [📖 返回目录](README.md) · [➡️ 下一章](10-zookeeper.md)
 # 09 · RocketMQ 与 RabbitMQ 详解
 
+> 主讲版本：RocketMQ 5.x（截至 2026-12，5.5.1 为最新）与 RabbitMQ（Quorum 队列为现行推荐）；核实日期：2026-12-21
+
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章要求从「架构设计决策」的角度理解两款 MQ：RocketMQ 的 CommitLog/ConsumeQueue 两级存储、半消息事务、18 级延迟队列为什么这么设计；RabbitMQ 的 AMQP 模型、镜像队列到 Quorum 队列的演进。面试落点永远是「三款怎么选、消息怎么不丢不重、堆积怎么处理」。
 > 🧭 初学者前置：08 章 Kafka（日志存储与消费组模型同构）。
 
@@ -509,7 +511,7 @@ flowchart TD
 
 **Q23：RocketMQ 5.x 相比 4.x 有什么变化？迁移要注意什么？**
 解答：三个大变化（均自 5.0.0 引入）：(1) **Controller 模式**：基于 Raft 的自动故障切换成为一等公民（`broker/controller/ReplicasManager`，4.x 的 Dledger 演进版），broker 集群管理更接近 Kafka KRaft；(2) **gRPC 协议**与新的 proxy 模块（`ProxyStartup`），驱动 gRPC 客户端 API，4.x 的 remoting 协议继续兼容；(3) **Pop 消费**：轻量消费模式（`PopMessageProcessor` 服务端记录消费进度，客户端无状态，适合弹性伸缩场景）与**任意延迟的 Timer Message**（RIP-28，不再只有 18 级）。迁移注意：协议兼容性验证、消费组进度（consumerOffset）迁移、客户端版本升级灰度、5.x 的 controller 部署要单独规划（奇数节点）。
-**追问**：RocketMQ 现在最新到什么版本？有 6.0 吗？——**没有 6.0**（截至 2026-09 核实，最新 5.5.1，2026-08；5.5.0 亮点是 Lite Mode 轻量订阅、面向 AI 场景），社区主线是 5.x 精细化与多语言 SDK；部署模式上 **Local（proxyless，Proxy 与 Broker 同进程，remoting 客户端直连，性能与 4.x 相当）与 Proxy 独立部署（面向多语言/Serverless）并存**、按需选择。面试引用「6.0 已发布」是错误事实。
+**追问**：RocketMQ 现在最新到什么版本？有 6.0 吗？——**没有 6.0**（截至 2026-12 核实，5.5.1 为最新，2026-08 发布；5.5.0 亮点是 Lite Mode 轻量订阅、面向 AI 场景），社区主线是 5.x 精细化与多语言 SDK；部署模式上 **Local（proxyless，Proxy 与 Broker 同进程，remoting 客户端直连，性能与 4.x 相当）与 Proxy 独立部署（面向多语言/Serverless）并存**、按需选择。面试引用「6.0 已发布」是错误事实。
 面试官追问：Pop 消费和普通 Push 消费有什么区别？——答：Push 模式的消费进度在客户端（每个实例维护位点，扩容/缩容要 rebalance 交接）；Pop 模式把位点管理收到服务端（客户端无状态，拿一条记一条），弹性伸缩零交接成本，代价是服务端状态与额外一轮请求。**面试话术：Pop 是"把消费位点从客户端收编到服务端"，解决的是无状态化与弹性**。
 
 **Q24：事务消息回查次数用完了（15 次）还没结论，会发生什么？**
@@ -538,6 +540,15 @@ flowchart TD
 | 可靠性四件套 | confirm + 手动 ack + prefetch 背压 + Quorum 队列（3.8+ Raft） |
 | 死信/延迟 | DLX 三触发（nack/TTL/超长）；延迟插件优于 TTL+DLX（队头阻塞坑） |
 | 选型 | Kafka 吞吐流式；RocketMQ 事务/延迟/金融可靠；RabbitMQ 路由灵活低延迟 |
+
+
+## 来源与版本
+
+- [Apache RocketMQ 官方文档](https://rocketmq.apache.org/docs/)：存储、事务消息、延迟消息与部署模式
+- [RabbitMQ 官方文档](https://www.rabbitmq.com/docs)：AMQP 模型、Quorum 队列、死信与延迟插件
+- 版本发布以两项目官方 release notes 为准
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

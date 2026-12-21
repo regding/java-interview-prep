@@ -2,6 +2,8 @@
 [⬅️ 上一章](29-observability-sre.md) · [📖 返回目录](README.md) · [➡️ 下一章](31-ai-system-architecture.md)
 # 30 · 数据架构与 API 设计（资深向）
 
+> 主讲版本：数据架构与 API 设计（无单一产品版本）；核实日期：2026-12-21
+
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章覆盖数据分层架构（ODS/DWD/DWS/ADS/维度建模）、数据湖 vs 数据仓库 vs 湖仓一体、CDC 与数据同步、读写分离与数据一致性、RESTful API 深度设计、gRPC 原理与选型、GraphQL 优劣分析、API 版本管理与治理。面试落点：不背概念，能讲清「数据分层怎么设计」「湖仓一体值不值得上」「RESTful 幂等性怎么做」「gRPC 什么时候比 REST 好」。
 > 🧭 初学者前置：05 章 MySQL + 12 章 Nginx（API 流量入口视角）。
 
@@ -483,6 +485,15 @@ sequenceDiagram
 | API SLA | 可用性+延迟+错误率，核心 API ≥99.99% |
 | ETL vs ELT | ETL 先转后存，ELT 先存后转（湖仓趋势） |
 | MySQL→ES 一致性 | CDC 推荐，异步消息次之，双写不推荐 |
+
+
+## 来源与版本
+
+- [gRPC 官方文档](https://grpc.io/docs/)、[GraphQL 官方站](https://graphql.org/learn/)
+- REST 原始出处：Roy Fielding 博士论文《Architectural Styles and the Design of Network-based Software Architectures》
+- 湖仓/CDC 组件（Iceberg、Debezium 等）以各自官方文档为准
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 
