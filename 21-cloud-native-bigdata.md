@@ -2,7 +2,7 @@
 [⬅️ 上一章](20-system-design-cases-2.md) · [📖 返回目录](README.md) · [➡️ 下一章](22-engineering-practice.md)
 # 21 · 云原生与大数据（资深向）
 
-> 主讲版本：Kubernetes 1.37 为主讲（截至 2026-12，补丁 1.37.3）；Docker/Istio/Spark/Flink 以官方文档现行版为准；核实日期：2026-12-21
+> 主讲版本：Kubernetes 1.38 为主讲（2026-12-16 GA；1.37 为存量主流，差异处注明）；Docker/Istio/Spark/Flink 以官方文档现行版为准；核实日期：2026-12-21
 
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章覆盖：Docker 镜像分层与容器原理、Kubernetes 架构与控制器模式、K8s 高可用与运维（HPA/滚动更新/PV/PVC/网络）、Service Mesh 与 Istio 流量治理、大数据生态（Hadoop/Spark/Flink 架构与选型）、Java + AI 新趋势（LangChain4j/RAG/向量数据库/MCP）。面试落点：云原生面试不问「命令怎么敲」，问「架构为什么这么设计、故障怎么排查、组件怎么选型」——本章按「原理 → 演进 → 权衡 → 踩坑」组织，拒绝 API 罗列。
 > 🧭 初学者前置：22 章工程实践更佳；Docker/K8s 零基础可先读官方 5 分钟入门。
@@ -385,7 +385,7 @@ flowchart TD
 
 ## 6. Java + AI 新趋势
 
-> 📌 **canonical 标注**：虚拟线程原理与生产治理以 [03 章 §9](03-concurrency.md) 为准（云原生多实例场景的并发模型选择亦见该节），本章不重复展开。
+> 📌 虚拟线程原理与 pinning 见 [03 章 §9](03-concurrency.md)，生产排查见姊妹库 [handbook 14 章](https://github.com/regding/java-troubleshooting-handbook/blob/main/14-virtual-threads.md)；本章只讲云原生语境下的并发模型选择。
 
 ### 6.1 LangChain4j 与 Spring AI
 

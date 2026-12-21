@@ -5,7 +5,7 @@
 > 主讲版本：工程实践与工具链（JDK 21/25 语境；工具版本以官方文档为准）；核实日期：2026-12-21
 
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章覆盖：高频设计模式及其在 Spring/Netty/MyBatis 源码中的落点、代码质量与重构、单元测试与测试金字塔、CI/CD 流水线设计与灰度发布、Git 工作流、监控体系（四金指标/SLO/告警）、线上故障排查全流程（CPU 飙升/内存泄漏/死锁/慢 SQL/接口超时/Full GC 六类案例）。面试落点：资深面试不考「模式背定义」，考「模式在框架源码里怎么用、线上故障怎么 30 分钟内定位」——本章按「原理 → 工程落地 → 实战排查」组织。
-> 🧭 初学者前置：02 章 JVM 排查五件套 + 13 章 Spring；建议先做 00 章 §5 实验 1~3。
+> 🧭 初学者前置：02 章 JVM 原理 + 33 章排查答题框架（操作版见姊妹库 handbook）+ 13 章 Spring；建议先做 00 章 §5 实验 1~3。
 
 **📌 本章速览：核心要点**
 
@@ -584,7 +584,7 @@ quit                  # 退出并 kill 掉 Hot 进程
 
 ## 来源与版本
 
-- [JUnit 5 User Guide](https://junit.org/junit5/docs/current/user-guide/)、[Pro Git](https://git-scm.com/book/en/v2)
+- [JUnit 5 官网](https://junit.org/junit5/)（User Guide 按所用 5.x 版本选对应文档）、[Pro Git](https://git-scm.com/book/en/v2)
 - [Testcontainers 官方文档](https://java.testcontainers.org/)、[Pact 官方文档](https://docs.pact.io/)：集成测试容器与消费者驱动契约测试
 - 设计模式出处：《Design Patterns》（GoF）；框架中的落点见 [11](11-netty.md)/[13](13-spring-core.md)/[15](15-spring-cloud-mybatis.md) 章
 - 线上故障排查的命令级细节以姊妹库 [java-troubleshooting-handbook](https://github.com/regding/java-troubleshooting-handbook) 为准

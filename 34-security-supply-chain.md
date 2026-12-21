@@ -104,10 +104,10 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-    participant U as "用户浏览器"
-    participant C as "客户端应用"
-    participant AS as "授权服务器"
-    participant RS as "资源服务器"
+    participant U as 用户浏览器
+    participant C as 客户端应用
+    participant AS as 授权服务器
+    participant RS as 资源服务器
     C->>U: "跳转授权端点（带 code_challenge）"
     U->>AS: "登录并授权"
     AS->>U: "回调带回 authorization code"
@@ -120,6 +120,7 @@ sequenceDiagram
 
 - **为什么要 code 中转**：access token 不经过浏览器地址栏，避免被日志、Referer、浏览器历史泄露；code 是一次性、短时效的；
 - **PKCE（RFC 7636）**：客户端先生成随机 `code_verifier`，只把其哈希 `code_challenge` 发给授权服务器，换 token 时再出示原文——即使 code 被截获，没有 verifier 也换不到 token。最初为移动端等公开客户端设计，现为所有客户端的推荐做法（OAuth 安全最佳实践 RFC 9700）；
+- **`state` 与 `nonce` 校验**：授权请求带随机 `state`，回调时必须比对一致（防 CSRF/登录 CSRF）；OIDC 再带 `nonce` 并校验 ID Token 中的 `nonce` claim 与请求一致（防重放）。两者都是客户端侧校验，漏了 PKCE 也救不回来；
 - **已弃用的流程**：隐式流程（token 直接回浏览器）与密码流程（客户端收集用户密码）都不应再用；机器对机器用 client credentials 流程；
 - **refresh token**：长时效、必须可吊销，公开客户端应做轮换（每次使用换新、旧的作废，复用即判定泄露并吊销整个家族）。
 
@@ -136,7 +137,7 @@ sequenceDiagram
 | `exp` / `nbf` | 过期拒绝，留小量时钟偏移容忍 | 过期令牌长期有效 |
 | 权限声明 | scope/roles 映射到本地权限，默认拒绝 | 越权访问 |
 
-Spring 侧用 `oauth2ResourceServer` + `issuer-uri` 即可自动拉取 JWKS 并完成上述校验，自定义只补权限映射。**吊销难题**：JWT 自包含、验签不查库，签发后到过期前无法单点吊销——对策是 access token 短时效（分钟级经验量级）+ refresh token 可吊销；确需即时吊销的场景用令牌黑名单（jti 入 Redis）或改用不透明令牌 + introspection，代价是每次请求多一次校验往返。面试要能讲清这个取舍，而不是「JWT 不能吊销所以不能用」。
+Spring 侧用 `oauth2ResourceServer` + `issuer-uri` 可自动拉取 JWKS 并校验签名与 `iss`/`exp`/`nbf`，但**默认不校验 `aud`**——必须显式配置 `audiences` 或自定义 `AudienceValidator` 并加入校验器链，否则签给其他服务的令牌也能打进来；权限映射另行自定义。**吊销难题**：JWT 自包含、验签不查库，签发后到过期前无法单点吊销——对策是 access token 短时效（分钟级经验量级）+ refresh token 可吊销；确需即时吊销的场景用令牌黑名单（jti 入 Redis）或改用不透明令牌 + introspection，代价是每次请求多一次校验往返。面试要能讲清这个取舍，而不是「JWT 不能吊销所以不能用」。
 
 ### 2.4 令牌放哪：存储位置决定攻击面
 
@@ -395,7 +396,7 @@ IDOR（不安全直接对象引用）：接口按 ID 查资源却不校验归属
 
 - **审计日志记什么**：主体（谁）、动作（做了什么）、客体（对哪条数据）、结果（成败）、上下文（时间、IP、设备）；与业务日志分开存储、只追加、防篡改，保留期按合规要求定；
 - **检测信号**：批量枚举资源 ID（越权试探）、异地/异常时段登录、权限变更、导出量突增——这些信号进告警体系（见 [29 章](29-observability-sre.md)），而不是等用户投诉；
-- **响应顺序**：止血（吊销令牌/轮换密钥/封禁来源）→ 定影响面（审计日志 + SBOM 查波及范围）→ 修复与验证 → 复盘与通报；顺序与 [33 章](33-jvm-production-troubleshooting.md) 排查四步法同构：先保现场证据，再动手；
+- **响应顺序**：取证（先快照审计日志与相关数据、保现场）→ 止血（吊销令牌/轮换密钥/封禁来源）→ 定影响面（审计日志 + SBOM 查波及范围）→ 修复与验证 → 复盘与通报；与 [33 章](33-jvm-production-troubleshooting.md) 排查四步法同构：先保现场证据，再动手；
 - **证据意识**：处置前先快照日志与相关数据，事后复盘与合规通报都依赖它；「先删日志再说」是最忌讳的动作。
 
 面试收尾句式：安全体系 = **事前防线（本章 §1–§6）+ 事中检测（审计与告警）+ 事后响应（止血与复盘）**，只讲事前的是初级答案。

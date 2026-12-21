@@ -5,6 +5,13 @@
 
 ---
 
+## 2026-12-21 · Review 反馈修复
+
+- P0：StampedLock 位段布局纠正（低 7 位 RBITS 读计数、第 8 位 WBIT、更高位版本序列、readerOverflow）；`GC.class_stats` 标注仅 JDK 8–13（14 弃用/15 移除），JDK 11+ 主推 `VM.metaspace`/`VM.classloader_stats`；G1 IHOP 改官方老年代容量百分比口径、自适应依据标记耗时与老年代分配速率；CMS 触发阈值默认 -1 由 CMSTriggerRatio 推算；PermGen 补方法区定位；14 章 mermaid imports 定位修正。
+- P1：21 章主讲版本升 1.38；JUnit 链接改官网；题目计数口径写明（行首 501 + 引用块 55 = 556）；00 章补 Oracle Support Roadmap 链接；05/15 核实日期与补丁线统一（26.10.0.1/9.7.4.1）；24/25/26 来源模板改无官方来源版。
+- P2：33 章 JEP 518/520 拆分；虚拟线程指向改准确（原理 03 §9、排查 handbook 14 章）；回填老年代攀升泄漏案例速讲；33 章模式表精简合并表述、OOM 分流图改串行语义、top 首帧表述、数组上限换例；残留引用改指 33 章 + handbook。
+- P3：34 章补 `aud` 显式校验（issuer-uri 默认不验）、`state`/`nonce` 校验；事件响应顺序改取证→止血→影响面→修复→复盘；mermaid participant 去引号。
+
 ## 2026-12-21 · P3 缺口拓展
 
 - 新增 [34 章 · 应用安全与供应链](34-security-supply-chain.md)：Spring Security 7 过滤器链、OAuth2/OIDC 授权码 + PKCE 与 JWT 校验、SSRF/反序列化/文件上传/XXE、密钥管理（Vault/KMS/轮换/信封加密）、依赖供应链（SBOM/SLSA/cosign 签名/漏洞扫描门禁）、越权/注入/XSS/CSRF 与威胁建模、安全上线清单；全库增至 35 章（00–34）。

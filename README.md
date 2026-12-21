@@ -27,7 +27,7 @@
 | 文件 | 内容 | 难度 | 前置 |
 |---|---|---|---|
 | [01-java-core.md](01-java-core.md) | 泛型/反射/代理/IO-NIO/序列化/Java 8~27 新特性全景 | ●●● | 00 |
-| [02-jvm.md](02-jvm.md) | 内存结构/类加载/GC 算法与 G1-ZGC/故障排查实战/调优方法论 | ●●●● | 01 |
+| [02-jvm.md](02-jvm.md) | 内存结构/类加载/GC 算法与 G1-ZGC/排查原理概述/调优方法论 | ●●●● | 01 |
 | [03-concurrency.md](03-concurrency.md) | JMM/synchronized 锁升级/AQS 源码/并发容器/线程池源码/虚拟线程 | ●●●●● | 02 |
 | [04-collections-src.md](04-collections-src.md) | HashMap 1.7↔1.8/ConcurrentHashMap/红黑树/LRU/阻塞队列 源码深度 | ●●●● | 01、03 |
 
@@ -145,7 +145,7 @@
   ⬇ 自测：画 CQRS+Event Sourcing 全链路架构图 / 设计一个 RAG 系统并说明向量库选型理由 / 讲清虚拟线程生产迁移步骤与 Java 25 版本体感
 
 阶段七 JVM 生产排查（高工/架构师必备）
-  33 JVM 生产排查实战（含02章深入复习）
+  33 JVM 生产排查答题框架版（OOM 7 种分流/泄漏速答/CPU 四步；操作版见姊妹库 handbook）
   ⬇ 自测：线上 OOM 完整排查流程 / CPU 100% 四步法定位 / 内存泄漏 vs 容量问题判断
 
 阶段八 应用安全与供应链（架构评审必备）
@@ -202,10 +202,10 @@
 | [30-data-api-design.md](30-data-api-design.md) | 599 | 4 | ✅ |
 | [31-ai-system-architecture.md](31-ai-system-architecture.md) | 626 | 8 | ✅ |
 | [32-emerging-trends.md](32-emerging-trends.md) | 285 | 0 | ✅ |
-| [33-jvm-production-troubleshooting.md](33-jvm-production-troubleshooting.md) | 249 | 4 | ✅ |
-| [34-security-supply-chain.md](34-security-supply-chain.md) | 447 | 5 | ✅ |
+| [33-jvm-production-troubleshooting.md](33-jvm-production-troubleshooting.md) | 251 | 4 | ✅ |
+| [34-security-supply-chain.md](34-security-supply-chain.md) | 448 | 5 | ✅ |
 
-**合计**：35 章（含 00 前置知识章）+ 总览，共 **18,902 行**；全库 **151 张 mermaid 流程图/时序图/状态机图**；**约 500 道面试题**（按 `**Q` 编号计数 502 处，含详细解答与追问展开）。另有[「合并版-全部章节.md」](合并版-全部章节.md) 单文件版，方便连续阅读或转存。
+**合计**：35 章（含 00 前置知识章）+ 总览，共 **18,905 行**；全库 **151 张 mermaid 流程图/时序图/状态机图**；**556 道面试题**（计数口径：行首 `**Qn` 501 处 + 引用块内 `> **Qn` 55 处，含详细解答与追问展开）。另有[「合并版-全部章节.md」](合并版-全部章节.md) 单文件版，方便连续阅读或转存。
 
 ---
 
