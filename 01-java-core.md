@@ -2,6 +2,8 @@
 [⬅️ 上一章](00-prerequisite.md) · [📖 返回目录](README.md) · [➡️ 下一章](02-jvm.md)
 # 01 · Java 语言核心进阶（资深向）
 
+> 主讲版本：Java 8~27 新特性全景，主讲 JDK 21/25 LTS（预览/孵化特性按 JEP 状态标注）；核实日期：2026-12-21
+
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章不讲 API 罗列，只讲原理、演进、权衡与工程踩坑。面试时"能讲出为什么"比"能背出是什么"值钱得多。
 > 🧭 初学者前置：00 章 §2.1/§2.3/§2.4（编译与解释、注解与反射、集合与泛型）。
 
@@ -437,7 +439,9 @@ flowchart LR
 - **switch 表达式（12/13 预览 / 14 转正，JEP 361）**：箭头语法无 fall-through、可作表达式返回值；`yield` 返回值。注意与「switch 模式匹配」（17 预览 / 21 转正）区分——表达式本身 14 就已转正；
 - **模式匹配**：instanceof 模式（16 转正）→ switch 模式匹配（21 转正）→ record 模式（21 转正）——解构 + 类型收窄 + 穷尽性检查，是「用类型安全的方式消灭强转与 if-else 链」。
 
-### 7.4 并发革命：虚拟线程与结构化并发（详见 03-concurrency.md 第 9 节）
+### 7.4 并发革命：虚拟线程与结构化并发
+
+> 📌 **canonical 标注**：虚拟线程原理与 pinning 以 [03 章 §9](03-concurrency.md) 为准，生产排查见姊妹库 [handbook 14 章](https://github.com/regding/java-troubleshooting-handbook/blob/main/14-virtual-threads.md)，本节只讲它在 Java 版本演进中的位置。
 
 - 虚拟线程（JDK 19 预览 / **21 转正 JEP 444**）：JVM 调度的轻量线程，阻塞时自动从载体线程卸载（unmount），百万级并发成为可能；适合 IO 密集；**JDK 24 JEP 491 修复了 synchronized 导致的 pinning**（见 03 章 §9.1），虚拟线程进入 synchronized 不再钉死载体线程；
 - 结构化并发：`StructuredTaskScope` 让并发任务的「生命周期跟随代码块」、统一错误处理与取消；**JDK 19 孵化 → 21/22/23/24 四次预览（JEP 453/462/480/499）→ 25 第五次预览（JEP 505）→ 26 第六次（JEP 525）/ 27 第七次预览（JEP 533）**；**JEP 543 已列入 JDK 28（2027-03）JEP 清单转正（无预览后缀、API 定型，2026-11 核实）**——第七次预览中 `FailedException` 改为 `ExecutionException`，与 `Future.get()` 异常模型统一；与之配套的 `ScopedValue` 已在 **Java 25 JEP 506 转正**为标准 API。
@@ -535,6 +539,16 @@ flowchart LR
 | sealed + 模式匹配 | 限定继承 + 类型收窄 + 穷尽性检查，消灭强转 |
 | 虚拟线程 | JDK 21 转正，阻塞自动卸载，IO 密集场景革命 |
 | FMA | JDK 9 Math.fma，融合乘加，精度与性能双赢 |
+
+
+## 来源与版本
+
+- [OpenJDK JEP 索引](https://openjdk.org/jeps/0)：各版本特性、状态（Final/Preview/Incubator）与目标版本
+- [JDK 21 项目页](https://openjdk.org/projects/jdk/21/)、[JDK 25 项目页](https://openjdk.org/projects/jdk/25/)、[JDK 27 项目页](https://openjdk.org/projects/jdk/27/)：GA 日期与所含 JEP 清单
+- [Java SE 21 API 文档](https://docs.oracle.com/en/java/javase/21/docs/api/)、[Java 语言规范](https://docs.oracle.com/javase/specs/)
+- 虚拟线程：[JEP 444](https://openjdk.org/jeps/444)；结构化并发、Valhalla 等预览特性以对应 JEP 页面状态为准
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

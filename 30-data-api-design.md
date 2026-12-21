@@ -2,6 +2,8 @@
 [⬅️ 上一章](29-observability-sre.md) · [📖 返回目录](README.md) · [➡️ 下一章](31-ai-system-architecture.md)
 # 30 · 数据架构与 API 设计（资深向）
 
+> 主讲版本：数据架构与 API 设计（无单一产品版本）；核实日期：2026-12-21
+
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章覆盖数据分层架构（ODS/DWD/DWS/ADS/维度建模）、数据湖 vs 数据仓库 vs 湖仓一体、CDC 与数据同步、读写分离与数据一致性、RESTful API 深度设计、gRPC 原理与选型、GraphQL 优劣分析、API 版本管理与治理。面试落点：不背概念，能讲清「数据分层怎么设计」「湖仓一体值不值得上」「RESTful 幂等性怎么做」「gRPC 什么时候比 REST 好」。
 > 🧭 初学者前置：05 章 MySQL + 12 章 Nginx（API 流量入口视角）。
 
@@ -11,7 +13,8 @@
 2. 数据湖 = 存储原始数据（Schema-on-Read），数据仓库 = 存储结构化数据（Schema-on-Write），湖仓一体 = 两者结合（Iceberg/Delta Lake/Hudi）——是当前数据架构的主流方向；
 3. CDC（Debezium/Canal）是数据同步的核心基础设施——监听 binlog 实时捕获变更，实现 MySQL→ES/Redis/数据仓库的准实时同步；
 4. RESTful 不只是「用 HTTP 动词」——幂等性设计、HATEOAS、分页策略、错误码规范、版本管理才是深度所在；
-5. gRPC 的序列化与连接复用开销更低，内部高频通信通常明显优于 REST（差距强依赖报文大小与网络环境，倍数以自身压测为准）；GraphQL 适合多端差异化查询，但有 N+1 问题。
+5. PostgreSQL 与 MySQL 的分工不是「谁更强」而是负载形态：PG 的多版本元组 + vacuum、丰富索引类型（GIN/GiST/BRIN）适合复杂查询与半结构化数据；LSM-tree 用顺序写换读放大，是 RocksDB/Cassandra 等写密集存储的共同底座。
+6. gRPC 的序列化与连接复用开销更低，内部高频通信通常明显优于 REST（差距强依赖报文大小与网络环境，倍数以自身压测为准）；GraphQL 适合多端差异化查询，但有 N+1 问题。
 
 ---
 
@@ -25,6 +28,7 @@
 - [6. gRPC 原理与选型](#6-grpc-原理与选型)
 - [7. GraphQL 优劣分析](#7-graphql-优劣分析)
 - [8. API 版本管理与治理](#8-api-版本管理与治理)
+- [9. PostgreSQL 与 LSM 存储](#9-postgresql-与-lsm-存储)
 - [考点速查表](#考点速查表)
 
 ---
@@ -453,6 +457,96 @@ sequenceDiagram
 
 ---
 
+
+## 9. PostgreSQL 与 LSM 存储
+
+> 与 [05 章](05-mysql.md) 的分工：05 章讲 MySQL/InnoDB 原理，本节只讲 PostgreSQL 的差异点与选型边界，以及 B+ 树之外的另一条存储路线 LSM-tree。版本口径：PostgreSQL 以截至 2026-12 的主流大版本语境讲述，具体特性以官方文档为准。
+
+### 9.1 PostgreSQL 的 MVCC：多版本元组与 vacuum
+
+PG 与 InnoDB 都做 MVCC，但实现路线相反，这是面试最爱问的对比：
+
+| 维度 | PostgreSQL | MySQL InnoDB |
+|---|---|---|
+| 旧版本放哪 | 旧元组就地留在表页里，新版本是新元组 | 旧版本进 undo log，聚簇索引记录就地更新 |
+| 更新的代价 | 每次 UPDATE 近似「删+插」，产生死元组 | 更新原地进行，undo 供回滚与一致性读 |
+| 清理机制 | vacuum 回收死元组空间（autovacuum 自动触发） | purge 线程清理 undo |
+| 索引影响 | 新元组需要新索引项（HOT 更新可免，见下） | 二级索引指向主键，一般不随更新重建 |
+| 典型病 | 表膨胀（bloat）：死元组回收不及时，表与索引虚胖 | 长事务导致 undo 堆积、回滚段膨胀 |
+
+- **HOT（Heap-Only Tuple）更新**：更新不涉及索引列且同页有空间时，新元组只在堆内链式相连、不新增索引项，缓解「每次更新都动索引」的代价——所以 PG 里频繁更新索引列的表膨胀更快；
+- **vacuum 的双重职责**：回收死元组空间 + 推进事务 ID 可见性边界（防事务 ID 回绕，极端情况下会强制 vacuum 甚至停写保护）；
+- **长事务是共同敌人**：PG 里长事务挡住 vacuum 回收（死元组删不掉），InnoDB 里长事务挡住 purge——答题落点一致：事务要短、批处理要分片提交。
+
+### 9.2 WAL 与复制
+
+- PG 的 WAL（Write-Ahead Log）对应 InnoDB 的 redo log：先写日志再改数据页，崩溃恢复靠重放；`fsync` 与 `synchronous_commit` 决定持久性与延迟的取舍，与 MySQL 的刷盘参数是同一类问题（见 05 章）；
+- 物理流复制基于 WAL 传输，同步复制可配同步备库数量；逻辑复制按表粒度发布/订阅，适合跨大版本升级与部分数据同步；
+- 检查点（checkpoint）把脏页刷盘并截断可回收的 WAL 段，频率太高伤 IO、太低拉长恢复时间——与 InnoDB checkpoint 同理。
+
+### 9.3 索引类型：PG 的招牌优势
+
+| 索引 | 结构 | 适合 |
+|---|---|---|
+| B-tree | 平衡树 | 等值、范围、排序（默认） |
+| GIN | 倒排 | 数组、JSONB、全文检索的包含查询 |
+| GiST | 通用搜索树框架 | 几何、范围类型、最近邻 |
+| BRIN | 块范围摘要 | 超大表且物理顺序与列值相关（如时间序日志表），索引极小 |
+| Hash | 哈希 | 纯等值（场景窄，多数情况 B-tree 已够） |
+
+加上部分索引（带 WHERE 条件）、表达式索引、多列索引，PG 在「复杂查询下推到数据库」这件事上明显强于 MySQL——这也是 JSONB + GIN 让 PG 能兼任文档库的原因。
+
+### 9.4 分区与选型边界
+
+- **声明式分区**：按范围/列表/哈希分区，查询自动裁剪分区，老数据整分区 detach/drop 归档（日志、流水类表标配）；分区键要进唯一约束的设计约束需提前规划；
+- **选 MySQL**：团队与生态在 MySQL（运维经验、分库分表中间件、云厂商托管成熟度）、简单 KV 式高并发读写、已有存量；
+- **选 PostgreSQL**：复杂 SQL 与分析型查询、JSONB 半结构化、地理空间（PostGIS）、强一致性约束与丰富数据类型、需要 GIN/GiST/BRIN 的场景；
+- **答题纪律**：不要说「PG 全面优于 MySQL」——选型是负载形态 + 团队存量 + 生态的函数；迁移成本（SQL 方言、驱动、运维体系）通常比性能差异更决定成败。
+
+### 9.5 LSM-tree：顺序写换读放大
+
+B+ 树（InnoDB/PG）是原地更新、随机写；LSM-tree（Log-Structured Merge-tree）反过来：**写入先顺序落日志与内存，攒批后顺序刷盘，读时多路归并**。
+
+```mermaid
+flowchart LR
+    A["写入"] --> B["WAL 顺序落盘"]
+    A --> C["MemTable<br/>内存有序结构"]
+    C -->|"攒满刷盘"| D["SSTable L0<br/>不可变有序文件"]
+    D -->|"Compaction 合并"| E["SSTable L1/L2...<br/>逐层放大"]
+    F["读取"] --> C
+    F --> D
+    F --> E
+```
+
+- **写路径**：WAL 保持久性 → MemTable（跳表等有序结构）→ 刷盘成不可变 SSTable → 后台 compaction 把多层文件合并、丢弃被覆盖与删除标记的旧版本；
+- **读路径**：先查 MemTable，再逐层查 SSTable，靠 Bloom Filter 跳过不含目标键的文件、靠块索引定位；代价是读放大（一次点查可能碰多个文件）与空间放大（旧版本在合并前占空间）；
+- **compaction 策略**：分层（leveled）读放大低、写放大高，适合读多写少；分级（tiered/size-tiered）写放大低、空间放大高，适合写密集——这是 LSM 系统调优的核心旋钮；
+- **三放大权衡**：写放大、读放大、空间放大不可兼得，选策略就是选牺牲哪一个，面试答到这层即过关。
+
+### 9.6 RocksDB / Cassandra / ClickHouse 定位
+
+| 系统 | 定位 | 与 LSM 的关系 |
+|---|---|---|
+| RocksDB | 嵌入式 KV 引擎（库，不是服务） | LSM 的代表实现，被大量系统用作存储层（消息、流处理状态、分布式 KV 的本地引擎） |
+| Cassandra | 分布式宽列数据库 | 节点内 LSM 存储 + 无主复制，写优化、最终一致取向，适合跨机房写密集场景 |
+| ClickHouse | 列式 OLAP 分析库 | MergeTree 引擎借鉴了 LSM 的「分片写入 + 后台合并」思想，但按列存储、为分析扫描优化，不是通用 KV |
+
+一句话收束：**事务型负载看 B+ 树（MySQL/PG），写密集与海量 KV 看 LSM（RocksDB/Cassandra），分析扫描看列存（ClickHouse）**——三条路线对应三种负载，不要互相替代答题。
+
+### 本节高频面试题
+
+**Q16：PostgreSQL 的 MVCC 和 MySQL 有什么不同？表膨胀怎么治？**
+
+解答：PG 旧版本元组就地留在表页、UPDATE 近似删加插，靠 vacuum 回收死元组；InnoDB 旧版本进 undo log、记录原地更新，靠 purge 清理。表膨胀是 PG 的典型病：更新频繁 + vacuum 跟不上（长事务阻挡、autovacuum 参数保守）导致死元组堆积。治理：缩短事务、调 autovacuum 触发阈值与并发、更新尽量避开索引列以走 HOT、严重膨胀时用在线重组工具重建表与索引。
+
+面试官追问：为什么 PG 更新索引列代价更高？——新元组位置变了，所有索引都要新增指向新元组的索引项；不更新索引列且同页有空间时 HOT 更新免索引维护。
+
+**Q17：LSM-tree 为什么写快？代价是什么？**
+
+解答：写路径全是顺序 IO：WAL 追加、MemTable 攒批、SSTable 顺序刷盘，没有 B+ 树的随机页更新与页分裂。代价三放大：读要多路归并（读放大，靠 Bloom Filter 缓解）、合并重写数据（写放大）、旧版本未合并前占空间（空间放大）。compaction 策略就是在三者间选牺牲：leveled 保读、tiered 保写。
+
+---
+
 ## 考点速查表
 
 | 考点 | 一句话要点 |
@@ -483,6 +577,21 @@ sequenceDiagram
 | API SLA | 可用性+延迟+错误率，核心 API ≥99.99% |
 | ETL vs ELT | ETL 先转后存，ELT 先存后转（湖仓趋势） |
 | MySQL→ES 一致性 | CDC 推荐，异步消息次之，双写不推荐 |
+| PG vs MySQL MVCC | PG 多版本元组+vacuum，InnoDB undo+purge；长事务都是敌人 |
+| PG 索引 | B-tree 通用、GIN 管 JSONB/数组、GiST 管几何、BRIN 管超大时间序表 |
+| LSM-tree | 顺序写换读放大；compaction 策略在三放大间选牺牲 |
+| 存储选型 | 事务 B+ 树、写密集 LSM、分析列存，三路线不互替 |
+
+
+## 来源与版本
+
+- [gRPC 官方文档](https://grpc.io/docs/)、[GraphQL 官方站](https://graphql.org/learn/)
+- REST 原始出处：Roy Fielding 博士论文《Architectural Styles and the Design of Network-based Software Architectures》
+- 湖仓/CDC 组件（Iceberg、Debezium 等）以各自官方文档为准
+- [PostgreSQL 官方文档](https://www.postgresql.org/docs/)：MVCC、vacuum、索引类型与分区
+- [RocksDB 官方站](https://rocksdb.org/)、[Apache Cassandra 文档](https://cassandra.apache.org/doc/latest/)、[ClickHouse 文档](https://clickhouse.com/docs)：LSM 与 MergeTree 引擎说明
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

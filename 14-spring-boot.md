@@ -2,6 +2,8 @@
 [⬅️ 上一章](13-spring-core.md) · [📖 返回目录](README.md) · [➡️ 下一章](15-spring-cloud-mybatis.md)
 # 14 · Spring Boot 原理与自动装配
 
+> 主讲版本：Spring Boot 3.x 机制为主讲，Boot 4.x（截至 2026-12，4.2.1）差异单独注明；3.5 OSS 支持已于 2026-06-30 终止；核实日期：2026-12-21
+
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章要求把 Spring Boot 从"脚手架"还原成"一套可解释的机制"：自动装配怎么找到配置类、按什么条件生效；SpringApplication.run 的每个阶段能插什么扩展点；自定义 Starter 的正确姿势；内嵌容器与生产就绪能力；以及 3.x 时代（Jakarta/AOT/Native）的迁移决策。**版本现状（截至 2026-12-21 核实）**：**Spring Boot 4 已是当前主线**（4.0 GA 2025-11-20；**4.2.0 GA 2026-11-19，最新补丁 4.2.1 于 2026-12-17 发布**，4.1 维护线 4.1.3）：基线 Java 17+（推荐 JDK 25）+ **Spring Framework 7.1.1**（Boot 4.2.1 管理版本；7.0 维护线 7.0.11） + **Jakarta EE 11**（Servlet 6.1/Tomcat 11）；最重磅变化是**模块化重构**——starter 改名 `spring-boot-starter-webmvc`（原 web）、Flyway/Liquibase 需显式 starter、过渡桥梁 `spring-boot-starter-classic`；Framework 7 特性：JSpecify 全库空安全、API 版本化一等支持、HTTP Service Registry、`@Retryable`/`@ConcurrencyLimit` 合入框架核心（RetryTemplate 在 spring-core、注解在 spring-context）、RestTemplate deprecated、Undertow 移除；**3.5 是 3.x 末线且 OSS 支持已于 2026-06-30 终止**（Framework 6.2 同日终止）——本章机制讲解以 Boot 3.x 为主体（原理不变），版本差异处注明 4.x。
 > 🧭 初学者前置：13 章 Spring Core + 会用 Maven 建 Spring Boot 工程（00 章 §3）。
 
@@ -158,7 +160,7 @@ run(args)
 ```mermaid
 flowchart TD
     A["new SpringApplication(主类)"] --> B["① 推断 WebApplicationType<br/>NONE / SERVLET / REACTIVE"]
-    B --> C["② 读取 spring.factories / imports<br/>装配 Initializer、Listener"]
+    B --> C["② 读取 spring.factories<br/>装配 Initializer、Listener<br/>（imports 只用于自动配置注册）"]
     C --> D["③ 推断主类（调用栈找 main）"]
     D --> E["④ listeners.starting() 计时"]
     E --> F["⑤ 装配 Environment<br/>加载 application.yml"]
@@ -491,6 +493,8 @@ Spring AOT（Ahead-Of-Time）引擎：
 
 ### 6.4 虚拟线程：在 Boot 中的启用与限制
 
+> 📌 **canonical 标注**：虚拟线程原理与 pinning 以 [03 章 §9](03-concurrency.md) 为准，本节只讲 Boot 中的启用方式与限制。
+
 > 版本注记（2026-12 核对）：虚拟线程是 **Java 21+** 的 JDK 特性，**Java 17 基线本身没有它**；Boot 从 **3.2** 起提供自动配置（3.2 Release Notes 明确「Java 21 + `spring.threads.virtual.enabled=true`」），4.x 沿用同一开关。
 
 ```yaml
@@ -523,7 +527,7 @@ spring:
 
 > 版本注记（2026-12 核对）：以 Spring Boot 4.0 Migration Guide 为准。3.5 OSS 支持已于 2026-06-30 终止，仍在 3.x 的系统按下面清单迁 4.x。
 
-0. **前置体检**：先把 3.x 升到最新 3.5.x（4.0 删除了 3.x 里所有已废弃 API）；对照 3.5.x 与 4.0.x 依赖清单评估影响；确认 Spring Cloud 与非 Boot 管理的第三方依赖已有 4.x 兼容版本；系统要求 **Java 17+（推荐最新 LTS 25）、Kotlin 2.2+、GraalVM 25+、Jakarta EE 11 / Servlet 6.1 基线、Framework 7.x**；
+0. **前置体检**：先把 3.x 升到最新 3.5.x（4.0 删除了 3.x 里所有已废弃 API）；对照 3.5.x 与 4.0.x 依赖清单评估影响；确认 Spring Cloud 与非 Boot 管理的第三方依赖已有 4.x 兼容版本；系统要求 **Java 17+（推荐 LTS 25，截至 2026-12 的最新 LTS）、Kotlin 2.2+、GraalVM 25+、Jakarta EE 11 / Servlet 6.1 基线、Framework 7.x**；
 1. **starter 与模块重命名（模块化重构）**：新约定 `spring-boot-starter-<tech>` / 模块 `spring-boot-<tech>` / 根包 `org.springframework.boot.<tech>`；`spring-boot-starter-web` → `spring-boot-starter-webmvc`；原来「只引第三方依赖就自动生效」的功能现在要显式 starter（Flyway/Liquibase → `spring-boot-starter-flyway` / `spring-boot-starter-liquibase`）；改名的弃用 starter：`spring-boot-starter-oauth2-*` → `spring-boot-starter-security-oauth2-*`；
 2. **测试依赖换代**：每个技术都有 `-test` 伴生 starter（`spring-boot-starter-<tech>-test`），「一个 starter-test 传递全部测试依赖」不再成立；`@MockBean`/`@SpyBean` 已移除 → 换 `@MockitoBean`/`@MockitoSpyBean`；`@SpringBootTest` 不再自动提供 MockMVC / WebClient / TestRestTemplate（分别加 `@AutoConfigureMockMvc`、`@AutoConfigureRestTestTemplate`，或改用新的 `RestTestClient`）；
 3. **过渡桥梁 `spring-boot-starter-classic`**：给「只想先跑起来」的升级场景——提供全部模块但剔除传递依赖，最接近上一代单体 starter 的类路径形态（`spring-boot-starter-test-classic` 同理）；适用范围就是**临时过渡**，官方建议最终迁离；
@@ -590,6 +594,15 @@ spring:
 | actuator 端点 | health 默认唯一暴露；loggers 线上调级别；conditions 查自动配置生效报告 |
 | 内嵌容器线程池 | server.tomcat.threads.max（默认 200）；容器先于 Bean 就绪 |
 | AOT 权衡 | 构建期冻结类路径；native 适合冷启动敏感场景，常规微服务收益有限 |
+
+
+## 来源与版本
+
+- [Spring Boot Reference](https://docs.spring.io/spring-boot/reference/)：自动装配、配置、Actuator 与系统要求
+- Spring Boot 4.0 Migration Guide 与各版本 Release Notes（GitHub spring-boot Wiki）
+- 支持周期以 spring.io 项目页的 support 表为准
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

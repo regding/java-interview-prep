@@ -2,6 +2,8 @@
 [⬅️ 上一章](26-github-repos-books.md) · [📖 返回目录](README.md) · [➡️ 下一章](28-architecture-patterns.md)
 # 27 · 事件驱动架构与 CQRS/Event Sourcing（资深向）
 
+> 主讲版本：事件驱动架构（Axon Framework 5.4、Kafka 4.x CDC 语境；模式本身与版本无关）；核实日期：2026-12-21
+
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章覆盖事件驱动架构的完整知识体系：事件溯源（Event Sourcing）原理与存储、CQRS 读写分离架构、Saga 分布式事务编排与协调、Transactional Outbox 可靠事件发布、变更数据捕获（CDC）与 Kafka 集成、以及事件驱动架构的陷阱与权衡。面试落点：不背定义，能讲清「什么场景用事件溯源」「CQRS 的读写延迟怎么处理」「Saga 补偿失败怎么办」「Outbox 和 CDC 怎么选」。
 > 🧭 初学者前置：08/09 章 MQ + 16 章分布式事务（Saga 是事务方案之一）。
 
@@ -136,7 +138,7 @@ flowchart TD
 | 方案 | 优点 | 缺点 | 适用 |
 |---|---|---|---|
 | 关系型 DB（PostgreSQL） | 成熟、事务支持、JSON 列存事件 | 查询性能一般、大事件流慢 | 中小规模、已有 PG 基础设施 |
-| KurrentDB（原 EventStoreDB） | 专为 ES 设计、内置投影、Catch-up Subscription（26.x 稳定线，当前 v26.2.3） | 学习成本、社区较小 | 大规模 ES 系统 |
+| KurrentDB（原 EventStoreDB） | 专为 ES 设计、内置投影、Catch-up Subscription（26.x 稳定线，截至 2026-11 核实为 v26.2.3） | 学习成本、社区较小 | 大规模 ES 系统 |
 | Kafka | 高吞吐、天然 append-only、保留策略灵活 | 不支持按聚合 ID 随机读、无原生快照 | 事件中转/分发层 |
 | MongoDB | 灵活 schema、分片支持 | 无原生事件语义 | 快速原型 |
 
@@ -476,6 +478,15 @@ flowchart LR
 | CDC 事件有序性 | 分区内有序（按主键），跨分区内无序 |
 | Outbox 性能优化 | CDC 替代轮询、批量写入、定期归档 |
 | 链路追踪 | Correlation ID 关联异步事件链路 |
+
+
+## 来源与版本
+
+- [Martin Fowler · CQRS](https://martinfowler.com/bliki/CQRS.html)、[Event Sourcing](https://martinfowler.com/eaaDev/EventSourcing.html)：模式定义出处
+- [Debezium 官方文档](https://debezium.io/documentation/)：CDC 与 Outbox 路由
+- Axon Framework / KurrentDB 以各自官方文档与发布说明为准
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

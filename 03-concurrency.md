@@ -2,13 +2,15 @@
 [⬅️ 上一章](02-jvm.md) · [📖 返回目录](README.md) · [➡️ 下一章](04-collections-src.md)
 # 03 · 并发编程与 JUC 源码
 
+> 主讲版本：JDK 21/25 LTS（虚拟线程 JDK 21 转正 JEP 444；结构化并发仍为 Preview，按 JEP 状态标注）；核实日期：2026-12-21
+
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章要求「源码级理解」：AQS、线程池、ConcurrentHashMap 的关键流程要能徒手画出来，JMM 与锁升级要能讲清机制而不是背结论。
 > 🧭 初学者前置：00 章 §2.5（线程与锁、竞态条件）；本章是全书最难章之一，卡壳属正常。
 
 **📌 本章速览：核心要点**
 
 1. JMM（Java 内存模型：规定多线程读写共享变量的可见性规则，见 §1.2）三大特性（原子/可见/有序）与 happens-before 是并发推理的公理系统，DCL 为什么必须 volatile 是试金石；
-2. synchronized 的完整故事是「偏向→轻量→重量」的锁升级 + JIT 的锁消除/粗化，JDK 15 后偏向锁废弃的原因要能讲透；
+2. synchronized 的完整故事是「轻量→重量」的锁升级（偏向锁已移除，见 §2.2 演进对照） + JIT 的锁消除/粗化，JDK 15 后偏向锁废弃的原因要能讲透；
 3. volatile 管可见性与有序性、不管原子性；CAS 管原子性但有 ABA，LongAdder 是「分段计数」思想解决 CAS 竞争；
 4. AQS 是 JUC 的基石：state + CLH 变体队列 + 模板方法，ReentrantLock/CountDownLatch/Semaphore 全是它的子类，公平/非公平只是一行 tryAcquire 的差异；
 5. 并发容器记住三组对比：CHM 的「CAS+锁桶头」vs 分段锁、COW 的写复制读无锁、BlockingQueue 族的一把锁/两把锁/无缓冲差异；
@@ -110,38 +112,22 @@ class Singleton {
 
 `synchronized` 编译为 `monitorenter` / `monitorexit`（代码块），方法级用 `ACC_SYNCHRONIZED` 标志。底层依赖 **ObjectMonitor**（HotSpot C++ 对象）：核心字段 owner（持有线程）、entryList（等待进入的阻塞队列）、waitSet（wait 的线程队列）。`wait/notify` 就是操作 waitSet 与 entryList。
 
-### 2.2 锁升级：偏向 → 轻量 → 重量
+### 2.2 锁升级：轻量 → 重量（偏向锁为历史概念）
 
-锁状态存在对象头 Mark Word 里，升级路径（JDK 15 前）：
+锁状态存在对象头 Mark Word 里。现代 JDK（15+）的升级路径只有两级：
 
 ```
-无锁 → 偏向锁（Mark Word 记录线程 ID，同一线程重入零开销）
-     → 轻量级锁（竞争出现：栈帧建立 Lock Record，CAS 交换 Mark Word；自旋等待）
-     → 重量级锁（自旋失败/竞争激烈：膨胀为 ObjectMonitor，线程 park 阻塞）
+无锁 → 轻量级锁（竞争出现：栈帧建立 Lock Record，CAS 交换 Mark Word；自适应自旋等待）
+     → 重量级锁（自旋失败/竞争激烈：膨胀为 ObjectMonitor，线程 park 阻塞，涉及用户态/内核态切换）
 ```
 
-- **偏向锁**：假设「锁基本由同一线程获取」，CAS 写线程 ID 即可，重入不再有任何同步操作；撤销要等安全点（STW 停顿点），撤销成本高；
-- **轻量级锁**：假设「锁竞争不激烈」，CAS 抢不到就**自适应自旋**（JDK 6 默认开），自旋失败才膨胀；
-- **重量级锁**：ObjectMonitor + park/unpark，线程真正阻塞，涉及用户态/内核态切换。
+偏向锁演进对照（面试问到能讲清「为什么没了」即可，不必背撤销细节）：
 
-**JDK 15（JEP 374）默认禁用并废弃偏向锁**：原因——1) 现代应用线程池场景下「单线程反复获取同一把锁」很少见，收益有限；2) 撤销偏向锁需要安全点 STW，撤销风暴反而制造停顿；3) 与 JIT 优化（如锁消除）冲突，维护成本高。**JDK 18 起彻底移除偏向锁实现**（JDK-8256425「Obsolete Biased Locking in JDK 18」删除 `UseBiasedLocking` 选项及全部相关代码）——所以现代 JDK 里关注「无锁 → 轻量 → 重量」即可，面试若被问到偏向锁，要能说明「它已在 JDK 18 被移除，是历史概念」。
-
-> 图示：synchronized 锁升级状态机
-
-```mermaid
-stateDiagram-v2
-    [*] --> S0
-    state "无锁" as S0
-    state "偏向锁" as S1
-    state "轻量级锁" as S2
-    state "重量级锁" as S3
-    S0 --> S1: 同一线程重复获取<br/>CAS 写线程 ID 零开销
-    S1 --> S2: 其他线程竞争<br/>撤销偏向锁 膨胀
-    S2 --> S0: 释放锁<br/>CAS 还原 Mark Word
-    S2 --> S3: 自旋失败/竞争激烈<br/>膨胀为 ObjectMonitor<br/>线程 park 阻塞
-    S1 --> S0: JDK 15+ 偏向锁默认禁用<br/>升级路径直接 无锁→轻量
-    S3 --> [*]: 锁对象被回收
-```
+| 阶段 | 机制 | 结局与原因 |
+|------|------|-----------|
+| JDK 15 前 | 假设锁基本由同一线程获取，Mark Word 记录线程 ID，重入零同步操作 | 线程池场景单线程独占很少见，收益有限 |
+| JDK 15（JEP 374） | 默认禁用并废弃 | 撤销偏向需安全点 STW，撤销风暴制造停顿；与 JIT 锁消除冲突，维护成本高 |
+| JDK 18（JDK-8256425） | 彻底移除实现与 `UseBiasedLocking` 选项 | 历史概念；现代面试讲「无锁 → 轻量 → 重量」 |
 
 > 注：重量级锁不会因「竞争降低」自动降回轻量级自旋路径——经典锁升级模型没有这条边。现代 HotSpot 有 monitor deflation（空闲 monitor 回收）等机制，与降回轻量级不是一回事，且依赖 JDK 版本，面试别画这条降级边。
 
@@ -301,7 +287,7 @@ sequenceDiagram
 - 乐观读不真正加锁：拿到 stamp → 读数据 → `validate(stamp)` 校验期间有无写发生；有则重试或升级悲观读；
 - 优势：读读场景零锁开销（连读锁的原子计数都省了），适合「读多写极少且读操作快」；
 - 限制：**不可重入**、不支持 Condition、乐观读校验失败要重读（写频繁场景会退化）；
-- 实现要点：核心是 `state` 位段布局——低位 `WBIT` 表示写锁占用、高位 `RBITS` 段做读锁计数，乐观读返回的 stamp 就是 state 的快照，`validate` 比对 stamp 是否变化；写锁获取失败先自旋（有限次）再入等待队列阻塞，等待者用内部队列节点管理（不是 AQS 的共享计数模型）；还支持 `tryConvertToWriteLock` 把乐观读/读锁尝试升级为写锁。
+- 实现要点：核心是 `state` 位段布局——**低 7 位 `RBITS` 段做读锁计数、第 8 位 `WBIT` 表示写锁占用、更高位是版本序列**（每次写锁释放序列递增，乐观读 stamp 即带版本的快照，`validate` 比对 stamp 是否变化）；读计数溢出 7 位时走 `readerOverflow` 慢路径（溢出计数另存、state 中置溢出标记）；写锁获取失败先自旋（有限次）再入等待队列阻塞，等待者用内部队列节点管理（不是 AQS 的共享计数模型）；还支持 `tryConvertToWriteLock` 把乐观读/读锁尝试升级为写锁。
 
 ### 5.4 Condition：精确唤醒的等待队列
 
@@ -611,6 +597,15 @@ flowchart TD
 | pinning | synchronized 阻塞钉住载体线程；JDK24 JEP491 修复 |
 | 结构化并发 | StructuredTaskScope：生命周期结构化+统一取消 |
 | 死锁排查 | jstack deadlock 关键字；arthas thread -b；四条件预防 |
+
+
+## 来源与版本
+
+- [JEP 444 Virtual Threads](https://openjdk.org/jeps/444)；结构化并发、Scoped Values 以对应 JEP 页面为准
+- [Java SE 21 API 文档 · java.util.concurrent](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/package-summary.html)
+- 《Java 语言规范》第 17 章（内存模型）与 Doug Lea 的 JSR-133 Cookbook（JMM 屏障语义的原始出处）
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

@@ -2,6 +2,8 @@
 [⬅️ 上一章](12-dubbo-nginx.md) · [📖 返回目录](README.md) · [➡️ 下一章](14-spring-boot.md)
 # 13 · Spring Core 源码深度（IoC/AOP/事务）
 
+> 主讲版本：Spring Framework 6.x 源码语义为主讲，Framework 7.x（Boot 4 底座）差异单独注明；核实日期：2026-12-21
+
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章不讲 API 用法，只回答三个问题：IoC 容器是怎么把 Bean 造出来、织进去、再销毁的；AOP 代理是什么时候、由谁、按什么规则创建的；@Transactional 为什么有时"失效"。面试落点永远是「源码路径 + 设计权衡 + 失效场景」。
 > 🧭 初学者前置：先读 [00 章 §2.3](00-prerequisite.md)（注解与反射是什么）与 §2.6（Maven），否则 Bean/IoC/AOP 这些词没有着落。
 
@@ -570,6 +572,15 @@ publishEvent(ApplicationEvent)
 | BFPP vs BPP | 前者改 BeanDefinition（⑤ 步），后者作用于 Bean 实例；先图纸后产品 |
 | full/lite 模式 | @Configuration 默认 CGLIB 增强保单例语义；proxyBeanMethods=false 省开销 |
 | 多数据源事务 | 每数据源独立 TransactionManager，@Transactional 显式指定；事务内禁切数据源 |
+
+
+## 来源与版本
+
+- [Spring Framework Reference](https://docs.spring.io/spring-framework/reference/)：IoC、AOP、事务与版本迁移说明
+- Spring Framework 7.0 Release Notes（spring.io / GitHub spring-framework Releases）：JSpecify、重试归核等变化出处
+- 源码级结论以 spring-framework 仓库对应版本为准
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

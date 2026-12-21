@@ -1,4 +1,4 @@
-"""刷新 README 生产状态表：按磁盘真实行数/mermaid 图数重算，并更新日期与合计行。
+"""刷新 README 更新状态表：按磁盘真实行数/mermaid 图数重算，并更新日期与合计行。
 
 用法：在任意位置运行 python3 tools/refresh_readme_status.py（ROOT 相对脚本自身定位）
 - 表格行允许 `-` 占位（F-08），会按实测值补齐；
@@ -53,7 +53,7 @@ else:
     print("警告：未匹配到「合计」行（模板可能已改版），合计未更新")
 
 new_readme, ndate = re.subn(
-    r"## 五、生产状态（\d{4}-\d{2}-\d{2}）", f"## 五、生产状态（{TODAY}）", new_readme
+    r"## 五、更新状态（\d{4}-\d{2}-\d{2}）", f"## 五、更新状态（{TODAY}）", new_readme
 )
 
 open(readme_path, "w", encoding="utf-8").write(new_readme)

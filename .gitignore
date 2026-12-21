@@ -14,3 +14,7 @@ target/
 build/
 *.class
 *.jar
+
+# Python / JVM 排查产物
+__pycache__/
+*.hprof
