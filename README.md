@@ -219,4 +219,4 @@
 
 ## 八、许可证
 
-双许可（2026-12-21 起，详见 [LICENSE](LICENSE)）：**文档**（README、各章节与合并版等）采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，可自由分享与演绎（含商业用途），须署名作者 regding 并附本仓库链接、标明修改；**`tools/` 脚本**采用 MIT 许可证。此前已按 MIT 获得副本者既有权利不受影响。
+双许可（2026-12-21 起）：**文档**（README、各章节与合并版等）采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，可自由分享与演绎（含商业用途），须署名作者 regding 并附本仓库链接、标明修改；**`tools/` 脚本**采用 [MIT](LICENSE-MIT) 许可证。文档许可全文见 [LICENSE](LICENSE)。此前已按 MIT 获得副本者既有权利不受影响。
