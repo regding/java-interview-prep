@@ -2,6 +2,8 @@
 [⬅️ 上一章](09-rocketmq-rabbitmq.md) · [📖 返回目录](README.md) · [➡️ 下一章](11-netty.md)
 # 10 · ZooKeeper 原理与分布式协调（资深向）
 
+> 主讲版本：ZooKeeper 3.9/3.10（截至 2026-12，3.10.0 为 current 线）与 etcd 对比；核实日期：2026-12-21
+
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。ZooKeeper 面试的深度分水岭是：能背「临时节点 + Watch」八个字（及格），还是能把「ZAB 两阶段广播、ZXID 与选举、session 超时与临时节点清理、羊群效应」串成一条「分布式协调为什么这么设计」的推理链（优秀）。本章按这个标准写，并给出与 etcd 的选型判断——2026 年还在无脑推 ZK 的架构师，和说不出 ZK 什么时候该退场的架构师，一样不合格。**版本注记（2026-11 核实）**：current 分支已开 **3.10.0**（2026-11-24 GA，首个 3.10 线）；3.9 维护线 **3.9.7**、stable 分支 **3.8.8**（均 2026-10-30；3.9 系含持久递归 watcher 完善、快照流式 Admin API、ZKDatabase 内存优化与多项 CVE 修复）。Kafka 4.0 起 ZK 模式已移除，ZK 在 Kafka 语境下应表述为「历史组件」，但 ZAB/选举/Watch 的原理仍是分布式面试经典。
 > 🧭 初学者前置：16 章 §3 Raft（ZAB 是其近亲，先懂 Raft 再看 ZAB 事半功倍）。
 
@@ -526,6 +528,15 @@ sequenceDiagram
 | 3.5+ 特性 | 动态重配置、TLS、容器节点、4lw 白名单、Admin Server |
 | etcd 对比 | Raft/持久 watch/MVCC/事务 API/Lease；云原生必选 etcd |
 | 选型结论 | 新系统默认 etcd/Nacos；ZK 只留存量；AP 需求别上 CP 系统 |
+
+
+## 来源与版本
+
+- [ZooKeeper 官方文档](https://zookeeper.apache.org/doc/current/)：ZAB、Watch、Admin API 与运维
+- [ZooKeeper 发布页](https://zookeeper.apache.org/releases.html)：current/stable 分支与版本状态
+- [etcd 官方文档](https://etcd.io/docs/)：Raft、MVCC、Lease 与事务 API
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

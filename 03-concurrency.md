@@ -2,6 +2,8 @@
 [⬅️ 上一章](02-jvm.md) · [📖 返回目录](README.md) · [➡️ 下一章](04-collections-src.md)
 # 03 · 并发编程与 JUC 源码
 
+> 主讲版本：JDK 21/25 LTS（虚拟线程 JDK 21 转正 JEP 444；结构化并发仍为 Preview，按 JEP 状态标注）；核实日期：2026-12-21
+
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章要求「源码级理解」：AQS、线程池、ConcurrentHashMap 的关键流程要能徒手画出来，JMM 与锁升级要能讲清机制而不是背结论。
 > 🧭 初学者前置：00 章 §2.5（线程与锁、竞态条件）；本章是全书最难章之一，卡壳属正常。
 
@@ -611,6 +613,15 @@ flowchart TD
 | pinning | synchronized 阻塞钉住载体线程；JDK24 JEP491 修复 |
 | 结构化并发 | StructuredTaskScope：生命周期结构化+统一取消 |
 | 死锁排查 | jstack deadlock 关键字；arthas thread -b；四条件预防 |
+
+
+## 来源与版本
+
+- [JEP 444 Virtual Threads](https://openjdk.org/jeps/444)；结构化并发、Scoped Values 以对应 JEP 页面为准
+- [Java SE 21 API 文档 · java.util.concurrent](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/package-summary.html)
+- 《Java 语言规范》第 17 章（内存模型）与 Doug Lea 的 JSR-133 Cookbook（JMM 屏障语义的原始出处）
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

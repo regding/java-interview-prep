@@ -2,6 +2,8 @@
 [⬅️ 上一章](31-ai-system-architecture.md) · [📖 返回目录](README.md) · [➡️ 下一章](33-jvm-production-troubleshooting.md)
 # 32 · 2025-2026 新兴面试热点（资深向）
 
+> 主讲版本：新兴热点（截至 2026-12：JDK 25 LTS / 27 GA、Spring Boot 4.2、Spring AI 2.1、MCP Java SDK 2.2）；核实日期：2026-12-21
+
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章不堆新名词，而是把近一两年面试里**反复出现、但传统八股覆盖不到**的五个热点讲透：① 虚拟线程的生产实践（不只是"会写"，而是"敢上生产"）；② AI 编码助手如何真正进入工程工作流；③ 可观测性新趋势（OpenTelemetry / eBPF / 持续剖析）；④ Java + AI 的集成范式与 MCP 协议；⑤ Java 25 LTS 的面试要点。落点：能结合自己项目讲出"踩过什么坑、怎么决策"，而不是复述文档。
 > 🧭 初学者前置：03 章 §9 虚拟线程 + 29 章可观测性。
 
@@ -128,7 +130,7 @@
 ### 4.2 MCP（Model Context Protocol）
 
 - **是什么**：Anthropic 提出的开放协议，**标准化"模型如何连接外部工具与数据源"**——类似"AI 世界的 USB-C"，让任何模型、任何工具都能即插即用，不必为每个模型各写一套适配器；
-- **版本**：**2024-11-05 初版规范发布，2025-06-18 重大修订**（引入更清晰的传输层、流式、Auth 规范）；**MCP Java SDK 2.0（2026-06-11 GA）→ 当前 2.2.0**——2.0 对齐 2025-11-25 规范，**Streamable HTTP 成为优先传输、SSE 传输弃用**，1.x/0.x 转维护线；**2.2 新增 2026-07-28 规范的 stateless modern 协议**（重做 Streamable HTTP、彻底去会话，位于 `io.modelcontextprotocol.modern`）；
+- **版本**：**2024-11-05 初版规范发布，2025-06-18 重大修订**（引入更清晰的传输层、流式、Auth 规范）；**MCP Java SDK 2.0（2026-06-11 GA）→ 截至 2026-12 为 2.2.0**——2.0 对齐 2025-11-25 规范，**Streamable HTTP 成为优先传输、SSE 传输弃用**，1.x/0.x 转维护线；**2.2 新增 2026-07-28 规范的 stateless modern 协议**（重做 Streamable HTTP、彻底去会话，位于 `io.modelcontextprotocol.modern`）；
 - **为什么重要**：在没有 MCP 前，每接一个工具要写一次模型专属 glue code；MCP 让"工具提供方"和"模型使用方"解耦——工具按 MCP 暴露，模型按 MCP 调用，复用同一协议；
 - **Java 生态**：Spring AI / LangChain4j 均已支持 MCP client/server，可把现有 Spring Bean 直接暴露成 MCP 工具；
 - **面试落点**：能讲清"MCP 解决的是 AI 工具集成的标准化问题，类比 LSP 之于编辑器——让工具生态可组合"。
@@ -221,6 +223,15 @@
 | Java 25~27 | 25：ScopedValue/Compact Headers/Gen Shenandoah/JEP 512 转正；26：HTTP/3+Applet 移除；27（2026-09-15 GA）：G1 全默认+紧凑对象头默认+JVMCI 移除；结构化并发 JEP 543 已列入 28 转正，JEP 401 Value Objects 已列入 28 预览 | 误以为结构化并发已转正可生产强依赖；误以为 512 是预览；误以为 Valhalla 28 就 GA |
 
 > 本章为新增热点章节（2026-08 补充、2026-09 JDK 27 GA 事实全量复查：G1 默认 GC、紧凑对象头默认、JVMCI 移除、JEP 543/JEP 401 展望 JDK 28、Spring Boot 4.1、Spring AI 2.0、MCP SDK 2.0 等；2026-11 复查：JDK 28 JEP 清单确定（543 转正/401 预览）、Spring Boot 4.2 GA、Spring AI 2.1.0、MCP SDK 2.2.0（stateless modern 协议）、LangChain4j 1.24.1 等）。内容随生态演进需定期复查。版本事实以 OpenJDK JEP 页面与各项目官方发布说明为准。
+
+
+## 来源与版本
+
+- [OpenJDK JEP 索引](https://openjdk.org/jeps/0) 与各 JDK 项目页：特性状态与目标版本
+- [Spring Boot Reference](https://docs.spring.io/spring-boot/reference/)、[Spring AI Reference](https://docs.spring.io/spring-ai/reference/)、[MCP 官方站](https://modelcontextprotocol.io/)
+- 本章为热点追踪，版本事实衰减最快，引用前请按上列官方页复核
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

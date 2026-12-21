@@ -2,6 +2,8 @@
 [⬅️ 上一章](30-data-api-design.md) · [📖 返回目录](README.md) · [➡️ 下一章](32-emerging-trends.md)
 # 31 · AI 系统架构（LLM/RAG/Agent）（资深向）
 
+> 主讲版本：AI 系统架构（截至 2026-12：Spring AI 2.1、LangChain4j 1.24、MCP 规范现行版）；核实日期：2026-12-21
+
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章覆盖 LLM 推理架构与服务化、RAG 全链路设计（检索/重排/生成/评估）、Agent 架构模式与多智能体协作、Java AI 生态（LangChain4j / Spring AI）、AI 系统工程化（可观测性/测试/安全）及架构实战陷阱。面试落点：不背概念，能讲清「RAG 和 Fine-tuning 怎么选」「向量数据库怎么选」「Agent 的 tool calling 失败怎么处理」「LLM 推理延迟怎么优化」「AI 系统的 SLA 怎么定」。
 > 🧭 初学者前置：21 章 AI 节；无需算法背景，架构视角即可。
 
@@ -607,6 +609,16 @@ flowchart TB
 | **AI SLA** | P95 TTFT < 2s, 成功率 > 99.5%, 单次成本 < ¥0.1 |
 | **成本控制** | 模型路由 + Semantic Cache + Prompt 精简 + 预算告警 |
 | **Context Window** | Prompt 压缩 + 滑动窗口 + RAG 分层 + Map-Reduce |
+
+
+## 来源与版本
+
+- [Spring AI Reference](https://docs.spring.io/spring-ai/reference/)
+- [LangChain4j 官方文档](https://docs.langchain4j.dev/)
+- [Model Context Protocol 官方站](https://modelcontextprotocol.io/)：协议规范与 SDK 状态
+- 模型能力与价格等时效信息以各模型厂商官方文档为准，本章只讲架构与工程治理
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

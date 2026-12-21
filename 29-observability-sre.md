@@ -2,6 +2,8 @@
 [⬅️ 上一章](28-architecture-patterns.md) · [📖 返回目录](README.md) · [➡️ 下一章](30-data-api-design.md)
 # 29 · 可观测性与 SRE 实践（资深向）
 
+> 主讲版本：可观测性与 SRE（OpenTelemetry/Prometheus 以官方文档现行版为准）；核实日期：2026-12-21
+
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章覆盖可观测性三大支柱（Metrics/Logs/Traces）、OpenTelemetry 全栈可观测性架构、分布式追踪（Jaeger/Zipkin/SkyWalking 对比）、日志架构（ELK vs Loki）、指标体系（Prometheus/Grafana/RED/USE 方法）、SLO/SLI/SLA 与 Error Budget、混沌工程（LitmusChaos）、故障管理与 Postmortem、SRE 工程实践。面试落点：不背工具名，能讲清「可观测性体系怎么搭」「SLO 怎么定」「混沌工程怎么落地」「故障复盘怎么做」。
 > 🧭 初学者前置：22 章监控体系（四金指标）为最佳前置。
 
@@ -465,6 +467,15 @@ Toil = **手动的、重复的、可自动化的、无持久价值的运维工�
 > **追问：Error Budget 的窗口期怎么定？**
 >
 > 常见窗口期：（1）**滚动窗口**：过去 30 天的可用性（如 Prometheus `avg_over_time(availability[30d])`）；（2）**日历窗口**：每月/每季度重置。**推荐**：核心服务用 30 天滚动窗口（避免月初/月末集中消耗）；非核心服务用月度窗口（简单）。**关键**：窗口期太短（如 7 天）会导致波动大，太长（如 90 天）会导致反应迟钝。
+
+
+## 来源与版本
+
+- [OpenTelemetry 官方文档](https://opentelemetry.io/docs/)：信号模型与语义约定
+- [Prometheus 官方文档](https://prometheus.io/docs/)、[Grafana 官方文档](https://grafana.com/docs/)
+- [Google SRE Book](https://sre.google/sre-book/table-of-contents/)：SLO/Error Budget/Postmortem 出处
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

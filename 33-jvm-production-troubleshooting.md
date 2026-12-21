@@ -2,6 +2,8 @@
 [⬅️ 上一章](32-emerging-trends.md) · [📖 返回目录](README.md)
 # 33 · JVM 生产问题排查实战（排查工具箱 + 全场景 OOM 速查）
 
+> 主讲版本：JDK 21/25 LTS 排查语境（JDK 27 默认变化注明）；生产事实以姊妹库 handbook 为权威源；核实日期：2026-12-21
+
 > **📌 30 秒速览**
 > 1. 生产排查四步法：**保现场 → 定症状 → 缩范围 → 验根因**；止血优先于根因，但止血前必须留证据。
 > 2. JDK 自带工具够覆盖 80% 场景：`jcmd` 是现代统一入口，JFR 低开销常驻是「出事后有数据」的最佳保险。
@@ -470,6 +472,15 @@ pidstat -w -p $PID 1 5  # 看 cswch/s（自愿切换）和 nvcswch/s（非自愿
 | 版本与基线 | JFR 开源自 JDK 11（8u262 回灌 JDK 8）；常驻用 default 档，排查期再叠 `settings=profile` | 把 `profile` + `path-to-gc-roots=true` 写进生产常驻参数（收集开销大） |
 
 > **📖 深入**：容器/堆外环境、生产案例集与 JVM 参数速查见姊妹库 [java-troubleshooting-handbook](https://github.com/regding/java-troubleshooting-handbook)（方法论与工具箱以第 01 章为准）。
+
+
+## 来源与版本
+
+- [jcmd 工具手册](https://docs.oracle.com/en/java/javase/21/docs/specs/man/jcmd.html) 及 jstack/jmap/jstat 同系列手册页
+- [OpenJDK JEP 索引](https://openjdk.org/jeps/0)：JFR 与 GC 相关 JEP
+- 完整排查流程、参数与案例见姊妹库 [java-troubleshooting-handbook](https://github.com/regding/java-troubleshooting-handbook)
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

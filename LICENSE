@@ -1,3 +1,29 @@
+双许可说明（Dual Licensing）
+============================
+
+本仓库采用双许可：文档与代码脚本适用不同许可证。
+
+一、文档：CC BY 4.0
+--------------------
+
+本仓库的全部文档内容（README、各章节 Markdown、合并版、CHANGELOG 等，
+即除 tools/ 目录脚本外的全部内容）采用
+知识共享署名 4.0 国际许可协议（Creative Commons Attribution 4.0
+International，CC BY 4.0）授权：
+
+  https://creativecommons.org/licenses/by/4.0/
+
+你可以自由地分享（复制、发行）与演绎（修改、转换、以本作品为基础创作）
+本作品，包括商业用途，条件是署名：必须给出适当的署名（作者 regding 及
+本仓库链接 https://github.com/regding/java-interview-prep ）、提供指向
+本许可协议的链接，并标明是否作了修改。署名方式不得暗示作者为你的使用背书。
+
+二、代码脚本：MIT
+------------------
+
+tools/ 目录下的脚本（merge.py、qa_check.py、refresh_readme_status.py 等）
+采用 MIT 许可证，全文如下：
+
 MIT License
 
 Copyright (c) 2026 regding
@@ -19,3 +45,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+三、说明
+--------
+
+- 本双许可自 2026-12-21 起适用于本仓库；在此之前已按 MIT 许可证获得本仓库
+  副本的使用者，其既有权利不受影响。
+- 文档中引用的第三方商标、产品名与外部资料权利归各自权利人所有。

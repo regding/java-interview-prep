@@ -2,7 +2,9 @@
 [⬅️ 上一章](10-zookeeper.md) · [📖 返回目录](README.md) · [➡️ 下一章](12-dubbo-nginx.md)
 # 11 · Netty 原理与源码（资深向）
 
-> 适用对象：10+ 年经验的资深工程师 / 架构师候选人。Netty 面试的深度分水岭：能背「NIO + Reactor 模型」八个字（及格），还是能把「epoll 水平/边缘触发、EventLoop 无锁串行化、ByteBuf 引用计数与池化、LengthFieldBasedFrameDecoder 半包处理、水位背压」串成一条「一个 10 万连接的网关为什么能扛住」的推理链（优秀）。本章按这个标准写：IO 模型是地基、线程模型是骨架、ByteBuf 与拆包器是血肉、调优与 RPC 是落点——任何一个环节答不透，资深人设都立不住。**版本注记（2026-12 核实）**：**Netty 4.2 已 GA**（4.2.0.Final 2025-04-03；当前 4.2.22.Final，发布于 2026-12-08）：默认分配器改为 **AdaptiveByteBufAllocator**（自称对多数负载更省内存、为虚拟线程设计，可切回 pooled）、新增 **MultiThreadIoEventLoopGroup**（EventLoopGroup 与传输解耦，IoHandler 注入）、**io_uring 传输 GA**（需 Java 9+）、endpoint/hostname 校验默认开启；4.1.x 仅收 bugfix（4.1.142.Final，发布于 2026-12-08），官方建议尽早迁移；**5.x 从未复活**。
+> 主讲版本：Netty 4.2 为主讲（截至 2026-12，4.2.22.Final；4.1.x 仅收 bugfix）；核实日期：2026-12-21
+
+> 适用对象：10+ 年经验的资深工程师 / 架构师候选人。Netty 面试的深度分水岭：能背「NIO + Reactor 模型」八个字（及格），还是能把「epoll 水平/边缘触发、EventLoop 无锁串行化、ByteBuf 引用计数与池化、LengthFieldBasedFrameDecoder 半包处理、水位背压」串成一条「一个 10 万连接的网关为什么能扛住」的推理链（优秀）。本章按这个标准写：IO 模型是地基、线程模型是骨架、ByteBuf 与拆包器是血肉、调优与 RPC 是落点——任何一个环节答不透，资深人设都立不住。**版本注记（2026-12 核实）**：**Netty 4.2 已 GA**（4.2.0.Final 2025-04-03；截至 2026-12 为 4.2.22.Final，发布于 2026-12-08）：默认分配器改为 **AdaptiveByteBufAllocator**（自称对多数负载更省内存、为虚拟线程设计，可切回 pooled）、新增 **MultiThreadIoEventLoopGroup**（EventLoopGroup 与传输解耦，IoHandler 注入）、**io_uring 传输 GA**（需 Java 9+）、endpoint/hostname 校验默认开启；4.1.x 仅收 bugfix（4.1.142.Final，发布于 2026-12-08），官方建议尽早迁移；**5.x 从未复活**。
 > 🧭 初学者前置：01 章 §5 IO/NIO + 03 章线程模型；00 章 §5 实验 2 有助理解事件循环。
 
 **📌 本章速览：核心要点**
@@ -494,6 +496,15 @@ flowchart TD
 | 心跳 | IdleStateHandler；服务端读空闲剔除，客户端写空闲发心跳 |
 | RPC 骨架 | 协议+序列化+requestId Promise+心跳+超时重试（幂等前提） |
 | 重试 | 幂等+指数退避+抖动+requestId 去重；非幂等不重试 |
+
+
+## 来源与版本
+
+- [Netty 官方站](https://netty.io/) 与[下载/发布页](https://netty.io/downloads.html)：版本状态与迁移建议
+- [Netty Wiki 与用户指南](https://netty.io/wiki/)：线程模型、ByteBuf、传输层（epoll/io_uring）
+- 源码级结论以 netty/netty 仓库对应 tag 为准
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

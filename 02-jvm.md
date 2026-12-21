@@ -2,6 +2,8 @@
 [⬅️ 上一章](01-java-core.md) · [📖 返回目录](README.md) · [➡️ 下一章](03-concurrency.md)
 # 02 · JVM 原理与调优实战
 
+> 主讲版本：JDK 21/25 LTS 的 HotSpot（G1/ZGC/分代收集器）；JDK 27 默认行为变化（JEP 523/534）单独注明；核实日期：2026-12-21
+
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章聚焦「原理 → 参数 → 现象」的闭环：每个知识点都要能落到「线上出了什么问题、用什么命令看、怎么改参数」。
 > 🧭 初学者前置：00 章 §2.1/§2.2（字节码与 JIT、GC 直觉），建议先跑通 §5 实验 1。
 
@@ -561,6 +563,16 @@ java -Xms64m -Xmx64m -Xlog:gc* Garbage 2>&1 | head -20
 | 生产必开 | HeapDumpOnOutOfMemoryError、-Xms=-Xmx、MaxMetaspaceSize |
 | JFR | JDK 11+ 开源、8u262+ 回灌；default 档约 1% 开销常驻，GC 日志+JFR+线程栈为排障三件套 |
 | 三色标记 | 白灰黑三色 + 写屏障；CMS 增量更新 vs G1 SATB 防漏标 |
+
+
+## 来源与版本
+
+- [OpenJDK JEP 索引](https://openjdk.org/jeps/0)：GC 相关 JEP（248 G1 默认、333/377/439/474/490 ZGC 演进、523/534 JDK 27 默认变化等）
+- Oracle《HotSpot Virtual Machine Garbage Collection Tuning Guide》与《Java Virtual Machine Specification》（docs.oracle.com 对应 JDK 版本）
+- [jcmd 工具手册](https://docs.oracle.com/en/java/javase/21/docs/specs/man/jcmd.html) 及 jstack/jmap/jstat 同系列手册页
+- 生产排查的命令级细节以姊妹库 [java-troubleshooting-handbook](https://github.com/regding/java-troubleshooting-handbook) 为准
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

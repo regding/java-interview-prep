@@ -2,6 +2,8 @@
 [⬅️ 上一章](21-cloud-native-bigdata.md) · [📖 返回目录](README.md) · [➡️ 下一章](23-algorithms.md)
 # 22 · 工程实践与线上故障排查（资深向）
 
+> 主讲版本：工程实践与工具链（JDK 21/25 语境；工具版本以官方文档为准）；核实日期：2026-12-21
+
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。本章覆盖：高频设计模式及其在 Spring/Netty/MyBatis 源码中的落点、代码质量与重构、单元测试与测试金字塔、CI/CD 流水线设计与灰度发布、Git 工作流、监控体系（四金指标/SLO/告警）、线上故障排查全流程（CPU 飙升/内存泄漏/死锁/慢 SQL/接口超时/Full GC 六类案例）。面试落点：资深面试不考「模式背定义」，考「模式在框架源码里怎么用、线上故障怎么 30 分钟内定位」——本章按「原理 → 工程落地 → 实战排查」组织。
 > 🧭 初学者前置：02 章 JVM 排查五件套 + 13 章 Spring；建议先做 00 章 §5 实验 1~3。
 
@@ -518,6 +520,15 @@ quit                  # 退出并 kill 掉 Hot 进程
 | 接口超时 | 链路分段 + 线程池/连接池/GC/网络四查；超时拆服务时间与排队 |
 | Full GC | jstat 看 Old 趋势；大对象/泄漏/晋升阈值/无界缓存四根因 |
 | 故障复盘 | 时间线→根因五问→可执行改进项→对事不对人 |
+
+
+## 来源与版本
+
+- [JUnit 5 User Guide](https://junit.org/junit5/docs/current/user-guide/)、[Pro Git](https://git-scm.com/book/en/v2)
+- 设计模式出处：《Design Patterns》（GoF）；框架中的落点见 [11](11-netty.md)/[13](13-spring-core.md)/[15](15-spring-cloud-mybatis.md) 章
+- 线上故障排查的命令级细节以姊妹库 [java-troubleshooting-handbook](https://github.com/regding/java-troubleshooting-handbook) 为准
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

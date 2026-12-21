@@ -2,6 +2,8 @@
 [⬅️ 上一章](07-elasticsearch.md) · [📖 返回目录](README.md) · [➡️ 下一章](09-rocketmq-rabbitmq.md)
 # 08 · Kafka 原理与消息可靠性（资深向）
 
+> 主讲版本：Apache Kafka 4.x 为主讲（截至 2026-12，4.4.0 为最新；KRaft 为唯一元数据模式）；核实日期：2026-12-21
+
 > 适用对象：10+ 年经验的资深工程师 / 架构师候选人。Kafka 面试的深度分水岭是：能背"零拷贝、顺序写、ISR"名词（及格），还是能把「acks 三档 + min.insync.replicas + 幂等 + 位移提交」串成一条"消息到底丢没丢、重没重"的完整推理链（优秀）。本章按这个标准写。
 > 🧭 初学者前置：00 章 §2.10（MQ 为什么存在）+ 16 章 §2 一致性模型更佳。
 
@@ -54,7 +56,7 @@ Consumer Group（组内消费者瓜分分区；组间互不影响，各自独立
 - 0.11：幂等生产者、事务 API、leader epoch（解决 HW 截断丢数据）；
 - 2.4：粘性分区（sticky partitioner）、增量式 rebalance（cooperative sticky）；
 - 2.8 起：KRaft（内置 Raft quorum 替代 ZooKeeper）逐步可用，**3.3 KRaft 生产就绪（KIP-833）**，**4.0 起只支持 KRaft、彻底移除 ZooKeeper**（2025-03-18 GA，依据 KIP-500 系列与 3.9 发布公告）。
-- **4.x 演进（2026-11 核实，最新 4.4.0）**：4.0 还带来 **KIP-848 下一代消费组 Rebalance 协议 GA**（broker 端默认启用，client 需 `group.protocol=consumer` 显式开启，升级定版后集群不可回退旧协议）与 **Java 基线提升（client/Streams 需 Java 11，broker/Connect/tools 需 Java 17）**；4.1（2025-09）Queues for Kafka（KIP-932，队列语义）进入 preview；4.2（2026-02）**Share Groups 生产可用**（RENEW ack 类型、自适应批量——Kafka 正式具备队列语义）并支持 Java 25；4.3（2026-05）分层存储增强与 broker cordon 缩容编排（KIP-1066）；**4.4（2026-10-13 GA）Share Groups 补齐死信队列（DLQ）、KIP-1170 统一集群元数据引导、Streams 拓扑描述插件**。遗留 3.x 仍有维护线（3.9.x），面向未完成迁移的用户。
+- **4.x 演进（截至 2026-12 核实，4.4.0 为最新）**：4.0 还带来 **KIP-848 下一代消费组 Rebalance 协议 GA**（broker 端默认启用，client 需 `group.protocol=consumer` 显式开启，升级定版后集群不可回退旧协议）与 **Java 基线提升（client/Streams 需 Java 11，broker/Connect/tools 需 Java 17）**；4.1（2025-09）Queues for Kafka（KIP-932，队列语义）进入 preview；4.2（2026-02）**Share Groups 生产可用**（RENEW ack 类型、自适应批量——Kafka 正式具备队列语义）并支持 Java 25；4.3（2026-05）分层存储增强与 broker cordon 缩容编排（KIP-1066）；**4.4（2026-10-13 GA）Share Groups 补齐死信队列（DLQ）、KIP-1170 统一集群元数据引导、Streams 拓扑描述插件**。遗留 3.x 仍有维护线（3.9.x），面向未完成迁移的用户。
 
 ### 1.3 一条消息的一生（全链路时序）
 
@@ -556,6 +558,15 @@ flowchart TD
 | 消息重放 | 位移重置即可回溯（RocketMQ/RabbitMQ 不具备）；临时组+幂等+对账三保险 |
 | 精确一次 | 幂等+事务+read_committed+位移与结果原子；端到端工程，非开关 |
 | 故障三板斧 | 磁盘满→清 retention 止血；慢副本→查 IO/网络；倾斜→reassign 均衡 |
+
+
+## 来源与版本
+
+- [Apache Kafka 官方文档](https://kafka.apache.org/documentation/)：设计、配置、KIP 提案与版本说明
+- KIP 索引（kafka.apache.org / Apache Kafka Wiki）：KIP-848 消费组协议、Share Groups 等以对应 KIP 状态为准
+- 版本发布以 kafka.apache.org 的 release notes 为准
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 

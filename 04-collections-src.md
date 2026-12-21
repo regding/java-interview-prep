@@ -2,6 +2,8 @@
 [⬅️ 上一章](03-concurrency.md) · [📖 返回目录](README.md) · [➡️ 下一章](05-mysql.md)
 # Java 集合框架源码深度（资深向）
 
+> 主讲版本：集合源码以 JDK 8 公开实现为主讲（面试默认语境），JDK 17/21/25 差异处注明；核实日期：2026-12-21
+
 > 面向 10+ 年经验的资深工程师/架构师候选人。拒绝罗列 API，聚焦底层数据结构、扩容策略、并发语义边界与工程踩坑。源码分析基于 JDK 8 公开实现（JDK 8 是面试默认语境），差异处注明版本。
 > 🧭 初学者前置：01 章 §1 泛型与 03 章 §1 线程基础。
 
@@ -600,6 +602,15 @@ A：都稳定（按 key 有序）。跳表的实现要点：每层有序链表�
 | CLQ | Michael-Scott 无锁队列；懒更新 head、滞后指针换 CAS 次数 |
 | COW | 写复制整数组，读无锁；读多写极少场景专用 |
 | modCount | 结构性修改计数；resize/增删都算，set 不算 |
+
+
+## 来源与版本
+
+- OpenJDK 源码：`java.util.HashMap` / `ConcurrentHashMap` / `ArrayList` 等（对应 JDK 版本的 src.zip 或 OpenJDK 仓库）
+- [Java SE API 文档 · java.util](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/package-summary.html)：接口契约与并发语义以 API 文档为准
+- Sequenced Collections：[JEP 431](https://openjdk.org/jeps/431)
+
+> 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 
 ---
 
