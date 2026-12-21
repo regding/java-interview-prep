@@ -1,4 +1,4 @@
-[⬅️ 上一章](32-emerging-trends.md) · [📖 返回目录](README.md)
+[⬅️ 上一章](32-emerging-trends.md) · [📖 返回目录](README.md) · [➡️ 下一章](34-security-supply-chain.md)
 # 33 · JVM 生产问题排查（面试答题框架版）
 
 > 主讲版本：JDK 21/25 LTS 排查语境（JDK 27 默认变化注明）；核实日期：2026-12-21
@@ -65,7 +65,7 @@ flowchart LR
 
 **Q2：生产环境能不能开 JFR？开销多大？**
 
-答：能。default 档常驻开销约 1% 量级，profile 档更高、排查期按需叠加；`path-to-gc-roots=true` 收集耗时大，只在怀疑泄漏时临时开，不要写进常驻基线。JDK 25 的 JEP 518/520（`jdk.MethodTiming`/`jdk.MethodTrace` 确定性方法计时）让方法级观测更精确，JDK 27 JEP 536 加记录脱敏，常驻合规顾虑更小。
+答：能。default 档常驻开销约 1% 量级，profile 档更高、排查期按需叠加；`path-to-gc-roots=true` 收集耗时大，只在怀疑泄漏时临时开，不要写进常驻基线。JDK 25 的 JEP 520（`jdk.MethodTiming`/`jdk.MethodTrace` 确定性方法计时/追踪）让方法级观测更精确，JEP 518 则是 JFR Cooperative Sampling（采样协同、降低采样偏差），两者别混为一谈；JDK 27 JEP 536 加记录脱敏，常驻合规顾虑更小。
 
 > 📖 操作版：[handbook 01 · 方法论与工具箱](https://github.com/regding/java-troubleshooting-handbook/blob/main/01-methodology-toolbox.md)（四步法全量、工具矩阵、命令速查与危险操作警告）。
 
@@ -79,21 +79,21 @@ flowchart LR
 |------|---------|-------------|
 | `Java heap space` | 泄漏还是容量：老年代持续攀升不回落 = 泄漏；涨到平台期 = 容量/峰值 | 泄漏走两次 dump + MAT 支配树找引用链；容量走对象构成优化（分页/缓存淘汰/懒加载）或调堆 |
 | `GC overhead limit exceeded` | GC 占用 >98% 且回收 <2%，JVM 主动抛错保命 | 本质同 heap space，但堆「回收不动」；查不可达对象创建速率 |
-| `Metaspace` | 动态类生成失控：代理类无限生成、类加载器泄漏、脚本引擎动态编译 | 查类加载器数量与各自加载类数，暴涨者即源头（`GC.class_stats` 默认触发 FGC，生产慎用——说出这句是加分项） |
+| `Metaspace` | 动态类生成失控：代理类无限生成、类加载器泄漏、脚本引擎动态编译 | 查类加载器数量与各自加载类数，暴涨者即源头（`GC.class_stats` 仅 JDK 8–13 可用、JDK 8 需解锁诊断选项且默认触发 FGC，JDK 15 已移除；JDK 11+ 答 `VM.metaspace`/`VM.classloader_stats` + MAT——说清版本边界是加分项） |
 | `Compressed class space` | 压缩类空间有独立上限（默认 1G），常先于 Metaspace 总量触顶 | 不是「Metaspace 填满才报」；调 `CompressedClassSpaceSize` 或修动态类生成 |
 | `unable to create new native thread` | 线程数超 OS 限制或线程栈内存超限 | 数线程、看线程名分布找疯狂建线程者；根治是线程池统一管理/虚拟线程替代万级平台线程 |
 | `Direct buffer memory` | 堆外超 `MaxDirectMemorySize`，DirectByteBuffer/Netty 未释放或 Cleaner 回收延迟 | 查 Netty 泄漏检测日志；RSS 远大于 Xmx、堆健康进程却死，是堆外问题签名 |
-| `Requested array size exceeds VM limit` | 超大数组分配 | 查业务代码数组大小，常见 SQL 无 limit 全量加载 |
+| `Requested array size exceeds VM limit` | 请求的数组长度超过 VM 上限（约 Integer.MAX_VALUE） | 查按外部输入计算数组长度的代码（如按文件大小/分页参数预分配 byte[]、集合扩容溢出），先校验长度再分配 |
 ```mermaid
 flowchart TD
     OOM["读 OutOfMemoryError: 后的短语"] --> H{"heap space / GC overhead?"}
-    H -->|"老年代不回落"| Leak["泄漏: 两次 dump + MAT"]
-    H -->|"涨到平台期"| Cap["容量: 优化对象或调堆"]
-    OOM --> M{"Metaspace / Compressed class space?"}
-    M --> Cl["动态类生成/类加载器泄漏"]
-    OOM --> T{"native thread / Direct buffer / array size?"}
-    T --> Th["线程数/堆外/超大数组分别分流"]
-    OOM --> Sig["无短语、进程直接消失: signal 类崩溃, 不是 OOM"]
+    H -->|"是, 老年代不回落"| Leak["泄漏: 两次 dump + MAT"]
+    H -->|"是, 涨到平台期"| Cap["容量: 优化对象或调堆"]
+    H -->|"否"| M{"Metaspace / Compressed class space?"}
+    M -->|"是"| Cl["动态类生成/类加载器泄漏"]
+    M -->|"否"| T{"native thread / Direct buffer / array size?"}
+    T -->|"是"| Th["线程数/堆外/超大数组分别分流"]
+    T -->|"否/无短语进程消失"| Sig["signal 类崩溃, 不是 OOM, 查退出码来源"]
 ```
 
 | （非 OOM）退出码 137 | SIGKILL 来源多种：OOM Killer、cgroup 限额、探针超时、人为 kill | 先确认来源（dmesg / kubectl describe 的 Last State）再排查，别直接当 OOM |
@@ -129,7 +129,7 @@ flowchart LR
     E --> F["修复 + 灰度验证曲线平台化"]
 ```
 
-**经典模式清单**（与 handbook 04 章同一名单，经验归纳、**不是有出处的排名**，面试别报「Top10」名次；挑 3~4 个能展开的讲，不要背全表）：
+**经典模式清单**（本表为 handbook 04 章模式清单的精简合并版，只保留面试高频项、条目与 handbook 不一一对应；经验归纳、**不是有出处的排名**，面试别报「Top10」名次；挑 3~4 个能展开的讲，不要背全表）：
 
 | 模式 | 一句话根因 | 防御 |
 |------|-----------|------|
@@ -142,6 +142,8 @@ flowchart LR
 | 子系统持有外部大对象 | Session/Context 塞全量数据 | 只存标识，数据外置 |
 | native 资源未释放 | DirectBuffer/JNI/ZipFile | 显式 release/close |
 | 过期引用堆积 | 数组池化不清尾元素 | 归还时清空槽位 |
+
+**案例速讲（老年代攀升型泄漏）**：症状是老年代 FGC 后逐日攀升、两周后逼近上限。两次 dump 对比增长最快的是业务对象 `OrderInfo`，支配树 retained 几乎全挂在一个静态无界 `Cache` Map 上——代码里有清理逻辑，但清理条件恒 false（时间比较写反），从未触发。修复：换 Caffeine（maximumSize + expireAfterWrite）并灰度观察老年代曲线平台化。**结论句**：「清理逻辑存在但从未触发」比「根本没写清理」更隐蔽——review 时看到清理代码就放行，恰恰漏掉条件恒假这类 bug；泄漏防御要靠有界容器兜底，而不是靠手写清理的正确性。
 
 ### 本节面试题
 
@@ -176,13 +178,13 @@ flowchart TD
 ```
 
 ```bash
-top -Hp $PID                       # ① 最忙线程（取后续帧, 首帧是历史平均）
+top -Hp $PID                       # ① 最忙线程（首帧无可比基线不可信, 取后续帧）
 printf '%x\n' <TID>                # ② TID 转十六进制 nid
 jstack $PID | grep -A 30 'nid=0x<hex>'   # ③ 连抓 3 次对号
 # ④ 栈一直在变: async-profiler 火焰图 / Arthas thread -n 3
 ```
 
-**四步定位**：① `top -Hp` 找进程内最忙线程（注意首帧是历史平均，要取后续帧）；② TID 转十六进制 nid；③ jstack 连抓 3 次对号（单帧不可信）；④ 栈一直在变就上火焰图。Arthas `thread -n 3` 是这条链的一键版。
+**四步定位**：① `top -Hp` 找进程内最忙线程（注意首帧是自进程启动以来的累计平均、无可比基线不可信，要取后续帧的区间值）；② TID 转十六进制 nid；③ jstack 连抓 3 次对号（单帧不可信）；④ 栈一直在变就上火焰图。Arthas `thread -n 3` 是这条链的一键版。
 
 **按栈顶分流速答**：业务方法（正则回溯/JSON 解析）→ 优化代码，嵌套量词正则 `(a+)+b` 是经典灾难回溯；GC 线程 → 转 GC 路径；`Unsafe.compareAndSwap*` → CAS 自旋查锁竞争；`epollWait`/`socketRead0`/`sleep` → 等待线程不耗 CPU，看错线程了。sy 高是上下文切换/系统调用（线程数远超核数、锁竞争频繁阻塞唤醒），锁自旋计 us 不计 sy——这个归因说对是试金石。
 
@@ -230,7 +232,7 @@ jstack $PID | grep -A 30 'nid=0x<hex>'   # ③ 连抓 3 次对号
 | 工具选型 | 趋势看监控，现场 jcmd，热点 profiler，深挖 MAT，JFR 常驻 | 以为 heap dump 无代价（默认请求 FGC）；单帧 jstack 下结论 |
 | OOM 分流 | 7 种标准短语，短语即病灶；signal 类崩溃不是 OOM | 把 137 直接当 OOM；以为压缩类空间等 Metaspace 填满才报 |
 | 泄漏 vs 容量 | FGC 后不回落 + 两次 dump 单调增长 = 泄漏 | 把有界缓存的水位当泄漏；报「泄漏 Top10」排名 |
-| CPU 100% | us/sy 分流 → top -Hp → 十六进制 nid → jstack 三连拍 → 火焰图 | top 首帧是历史平均；以为 epollWait 线程在吃 CPU；锁自旋归 sy |
+| CPU 100% | us/sy 分流 → top -Hp → 十六进制 nid → jstack 三连拍 → 火焰图 | top 首帧无可比基线不可信；以为 epollWait 线程在吃 CPU；锁自旋归 sy |
 | 版本基线 | JFR JDK 11 开源、8u262 回灌 JDK 8；default 档常驻、profile 按需 | 把 profile + path-to-gc-roots 写进常驻参数 |
 
 > **📖 深入**：本章是答题框架版；生产事实、命令与案例以姊妹库 [java-troubleshooting-handbook](https://github.com/regding/java-troubleshooting-handbook) 为唯一权威源（方法论 01、OOM 03、泄漏 04、CPU 07、线程锁 08、堆外容器 10、案例 11、参数 12）。
@@ -245,4 +247,4 @@ jstack $PID | grep -A 30 'nid=0x<hex>'   # ③ 连抓 3 次对号
 
 ---
 
-[⬅️ 上一章](32-emerging-trends.md) · [📖 返回目录](README.md)
+[⬅️ 上一章](32-emerging-trends.md) · [📖 返回目录](README.md) · [➡️ 下一章](34-security-supply-chain.md)

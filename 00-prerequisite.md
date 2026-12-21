@@ -48,7 +48,7 @@
 
 ## 1. Java 世界地图
 
-初学者面对 Java 生态最大的迷失是：「我要学的到底是哪个 Java？」——是语法？是 JVM？是 Spring？还是那些数不清的中间件？下面这张图把整个世界分成六层，每一层解决一类问题，全库 34 章（00–33）就挂在这些层上。
+初学者面对 Java 生态最大的迷失是：「我要学的到底是哪个 Java？」——是语法？是 JVM？是 Spring？还是那些数不清的中间件？下面这张图把整个世界分成六层，每一层解决一类问题，全库 35 章（00–34）就挂在这些层上。
 
 ```mermaid
 flowchart TD
@@ -359,7 +359,7 @@ watch Dead main '{params,@java.lang.Thread@currentThread().getState()}' -x 1
 quit
 ```
 
-**预期现象**：不重启、不加一行代码，就能看清 JVM 内部正在发生什么——这就是线上排查的日常武器。**对应**：02 章 §5、22 章 §7。
+**预期现象**：不重启、不加一行代码，就能看清 JVM 内部正在发生什么——这就是线上排查的日常武器。**对应**：02 章 §5、33 章答题框架、22 章 §7（操作版见姊妹库 handbook）。
 
 ### 实验 4：压测第一个 HTTP 接口
 
@@ -448,7 +448,7 @@ sleep 3 && redis-cli SET lock:order1 holderB NX PX 3000   # 3 秒后过期，B �
 
 - [dev.java 官方学习站](https://dev.java/learn/)：Java 语言与平台入门教程
 - [Apache Maven 官方指南](https://maven.apache.org/guides/)：构建与依赖管理
-- JDK 版本与支持周期以 Oracle《Java SE Support Roadmap》与 OpenJDK 项目页为准（见 01 章来源）
+- JDK 版本与支持周期以 [Oracle Java SE Support Roadmap](https://www.oracle.com/java/technologies/java-se-support-roadmap.html) 与 OpenJDK 项目页为准
 
 > 断言类别说明：本章结论分为四类——**官方事实**（以上列官方文档/发布说明为准）、**源码推导**（基于公开源码阅读，版本差异处已注明）、**生产经验**（量级与阈值为经验值，非官方承诺）、**面试常见说法**（流传口径，已尽量标注与官方事实的出入）。性能数字未注明测试条件者均为量级估算。
 

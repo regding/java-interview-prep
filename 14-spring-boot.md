@@ -160,7 +160,7 @@ run(args)
 ```mermaid
 flowchart TD
     A["new SpringApplication(主类)"] --> B["① 推断 WebApplicationType<br/>NONE / SERVLET / REACTIVE"]
-    B --> C["② 读取 spring.factories / imports<br/>装配 Initializer、Listener"]
+    B --> C["② 读取 spring.factories<br/>装配 Initializer、Listener<br/>（imports 只用于自动配置注册）"]
     C --> D["③ 推断主类（调用栈找 main）"]
     D --> E["④ listeners.starting() 计时"]
     E --> F["⑤ 装配 Environment<br/>加载 application.yml"]

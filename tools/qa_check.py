@@ -153,6 +153,11 @@ must_have = [
     ("32-emerging-trends.md", "2027-09"),
     ("32-emerging-trends.md", "2.2.0"),
     ("33-jvm-production-troubleshooting.md", "jdk.MethodTiming"),
+    ("34-security-supply-chain.md", "PKCE"),
+    ("34-security-supply-chain.md", "SBOM"),
+    ("30-data-api-design.md", "LSM-tree"),
+    ("22-engineering-practice.md", "契约测试"),
+    ("32-emerging-trends.md", "迁移决策表"),
 ]
 for f, kw in must_have:
     text = open(os.path.join(ROOT, f), encoding="utf-8").read()

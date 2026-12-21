@@ -1,7 +1,7 @@
 # Java 后端资深工程师 / 架构师面试复习宝典
 
 > 定位：**双轨制**。主轨面向 **10+ 年 Java 后端经验** 的资深工程师与架构师候选人；辅轨为初学者与转系开发者提供入口（[00 章](00-prerequisite.md) 前置知识 + 双轨学习路线）。
-> 覆盖：Java 语言核心 → JVM → 并发 → 集合源码 → MySQL → Redis → ES → MQ 全家桶 → ZK/Nginx/Netty/Dubbo → Spring 生态 → 分布式与高并发 → 系统设计 → 云原生与大数据 → 工程实践 → 软实力 → 真题速查 → 资源整合。
+> 覆盖：Java 语言核心 → JVM → 并发 → 集合源码 → MySQL → Redis → ES → MQ 全家桶 → ZK/Nginx/Netty/Dubbo → Spring 生态 → 分布式与高并发 → 系统设计 → 云原生与大数据 → 工程实践 → 软实力 → 真题速查 → 资源整合 → 架构进阶 → JVM 排查答题框架 → 应用安全与供应链。
 > 每一章都包含：**核心原理（讲透） + 高频面试题（题干 + 详细解答 + 面试官追问） + 源码分析要点 + 工程实践与踩坑 + 考点速查表**。
 
 ---
@@ -27,7 +27,7 @@
 | 文件 | 内容 | 难度 | 前置 |
 |---|---|---|---|
 | [01-java-core.md](01-java-core.md) | 泛型/反射/代理/IO-NIO/序列化/Java 8~27 新特性全景 | ●●● | 00 |
-| [02-jvm.md](02-jvm.md) | 内存结构/类加载/GC 算法与 G1-ZGC/故障排查实战/调优方法论 | ●●●● | 01 |
+| [02-jvm.md](02-jvm.md) | 内存结构/类加载/GC 算法与 G1-ZGC/排查原理概述/调优方法论 | ●●●● | 01 |
 | [03-concurrency.md](03-concurrency.md) | JMM/synchronized 锁升级/AQS 源码/并发容器/线程池源码/虚拟线程 | ●●●●● | 02 |
 | [04-collections-src.md](04-collections-src.md) | HashMap 1.7↔1.8/ConcurrentHashMap/红黑树/LRU/阻塞队列 源码深度 | ●●●● | 01、03 |
 
@@ -91,6 +91,7 @@
 | [31-ai-system-architecture.md](31-ai-system-architecture.md) | LLM 推理架构/RAG 全链路/Agent 架构模式/Java AI 生态/AI 系统陷阱 | ●●● | 21 AI 节更佳 |
 | [32-emerging-trends.md](32-emerging-trends.md) | 虚拟线程生产实践/AI 编码协同/可观测性新趋势/Java+AI·MCP/Java 25~28 热点 | ●●● | 03 §9、29 |
 | [33-jvm-production-troubleshooting.md](33-jvm-production-troubleshooting.md) | JVM 生产排查面试答题框架版：四步法/OOM 7 种分流/泄漏模式速答/CPU 四步定位/追问应对（生产事实与命令以姊妹库 handbook 为唯一权威源） | ●●●●● | 02 |
+| [34-security-supply-chain.md](34-security-supply-chain.md) | 应用安全与供应链：Spring Security 过滤器链/OAuth2·OIDC·JWT/SSRF 与反序列化/密钥管理/SBOM·SLSA·镜像签名/越权注入 XSS CSRF | ●●●● | 13、14 |
 
 ## 三、学习路线图
 
@@ -144,8 +145,12 @@
   ⬇ 自测：画 CQRS+Event Sourcing 全链路架构图 / 设计一个 RAG 系统并说明向量库选型理由 / 讲清虚拟线程生产迁移步骤与 Java 25 版本体感
 
 阶段七 JVM 生产排查（高工/架构师必备）
-  33 JVM 生产排查实战（含02章深入复习）
+  33 JVM 生产排查答题框架版（OOM 7 种分流/泄漏速答/CPU 四步；操作版见姊妹库 handbook）
   ⬇ 自测：线上 OOM 完整排查流程 / CPU 100% 四步法定位 / 内存泄漏 vs 容量问题判断
+
+阶段八 应用安全与供应链（架构评审必备）
+  34 应用安全与供应链
+  ⬇ 自测：画 Spring Security 过滤器链与 OAuth2 授权码+PKCE 时序 / SSRF 三层防线 / Log4Shell 式事件 1 小时定影响面
 ```
 
 ## 四、资深/架构师面试的核心策略
@@ -186,20 +191,21 @@
 | [19-system-design-cases-1.md](19-system-design-cases-1.md) | 612 | 7 | ✅ |
 | [20-system-design-cases-2.md](20-system-design-cases-2.md) | 639 | 9 | ✅ |
 | [21-cloud-native-bigdata.md](21-cloud-native-bigdata.md) | 505 | 4 | ✅ |
-| [22-engineering-practice.md](22-engineering-practice.md) | 536 | 4 | ✅ |
+| [22-engineering-practice.md](22-engineering-practice.md) | 597 | 5 | ✅ |
 | [23-algorithms.md](23-algorithms.md) | 624 | 4 | ✅ |
 | [24-senior-architect-skills.md](24-senior-architect-skills.md) | 494 | 3 | ✅ |
-| [25-interview-question-bank.md](25-interview-question-bank.md) | 563 | 4 | ✅ |
+| [25-interview-question-bank.md](25-interview-question-bank.md) | 573 | 4 | ✅ |
 | [26-github-repos-books.md](26-github-repos-books.md) | 213 | 0 | ✅ |
 | [27-event-driven-cqrs.md](27-event-driven-cqrs.md) | 494 | 6 | ✅ |
 | [28-architecture-patterns.md](28-architecture-patterns.md) | 498 | 5 | ✅ |
 | [29-observability-sre.md](29-observability-sre.md) | 483 | 5 | ✅ |
-| [30-data-api-design.md](30-data-api-design.md) | 501 | 3 | ✅ |
+| [30-data-api-design.md](30-data-api-design.md) | 599 | 4 | ✅ |
 | [31-ai-system-architecture.md](31-ai-system-architecture.md) | 626 | 8 | ✅ |
-| [32-emerging-trends.md](32-emerging-trends.md) | 241 | 0 | ✅ |
-| [33-jvm-production-troubleshooting.md](33-jvm-production-troubleshooting.md) | 249 | 4 | ✅ |
+| [32-emerging-trends.md](32-emerging-trends.md) | 285 | 0 | ✅ |
+| [33-jvm-production-troubleshooting.md](33-jvm-production-troubleshooting.md) | 251 | 4 | ✅ |
+| [34-security-supply-chain.md](34-security-supply-chain.md) | 448 | 5 | ✅ |
 
-**合计**：34 章（含 00 前置知识章）+ 总览，共 **18,242 行**；全库 **144 张 mermaid 流程图/时序图/状态机图**；**约 500 道面试题**（按 `**Q` 编号计数 485 处，含详细解答与追问展开）。另有[「合并版-全部章节.md」](合并版-全部章节.md) 单文件版，方便连续阅读或转存。
+**合计**：35 章（含 00 前置知识章）+ 总览，共 **18,905 行**；全库 **151 张 mermaid 流程图/时序图/状态机图**；**556 道面试题**（计数口径：行首 `**Qn` 501 处 + 引用块内 `> **Qn` 55 处，含详细解答与追问展开）。另有[「合并版-全部章节.md」](合并版-全部章节.md) 单文件版，方便连续阅读或转存。
 
 ---
 

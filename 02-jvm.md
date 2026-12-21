@@ -100,7 +100,7 @@
 
 **Q3：Metaspace 和 PermGen 的区别？为什么换？**
 
-解答：1) 位置：PermGen 是与 Java heap 分开的区域（受 `-XX:PermSize/MaxPermSize` 约束，不是简单受 -Xmx 约束），Metaspace 在本地内存（默认无上限）；两者内存来源、大小控制与回收触发都不同；2) 内容：元空间存类元数据、方法字节码、常量池，字符串常量池 JDK 7 已移到堆；3) 动机：动态生成类（CGLIB/反射/热部署）场景 PermGen 频繁 OOM 且无法精确调参，元空间把上限交给运维显式控制（-XX:MaxMetaspaceSize）。代价：类加载器泄漏时元空间无上限会拖垮整机，必须监控 Metaspace 占用曲线。
+解答：1) 位置：PermGen 逻辑上属方法区，HotSpot 实现为独立分代、与 Java heap 分开（受 `-XX:PermSize/MaxPermSize` 约束，不是简单受 -Xmx 约束），Metaspace 在本地内存（默认无上限）；两者内存来源、大小控制与回收触发都不同；2) 内容：元空间存类元数据、方法字节码、常量池，字符串常量池 JDK 7 已移到堆；3) 动机：动态生成类（CGLIB/反射/热部署）场景 PermGen 频繁 OOM 且无法精确调参，元空间把上限交给运维显式控制（-XX:MaxMetaspaceSize）。代价：类加载器泄漏时元空间无上限会拖垮整机，必须监控 Metaspace 占用曲线。
 
 ---
 
@@ -223,7 +223,7 @@ CMS 是历史收集器（JDK 9 废弃、JDK 14 移除，被 G1 取代），面�
 | 维度 | CMS | 为什么被淘汰 / 后继者如何解决 |
 |------|-----|------------------------------|
 | 目标与算法 | 低停顿：并发标记 + 并发清除（标记-清除） | 停顿低但代价见下三行 |
-| 浮动垃圾 | 并发期间产生的新垃圾本次清不掉，须预留空间（`CMSInitiatingOccupancyFraction` JDK 8 默认 92，68% 是历史调优经验值，别背成默认值） | G1/ZGC 用并发标记 + 增量/并发回收控制浮动垃圾 |
+| 浮动垃圾 | 并发期间产生的新垃圾本次清不掉，须预留空间（`CMSInitiatingOccupancyFraction` 标志本身默认 -1，由 `CMSTriggerRatio=80` 推算出约 92% 触发；68% 是 JDK 1.4/5 时代的历史默认、后成调优经验值，别背成 JDK 8 默认值） | G1/ZGC 用并发标记 + 增量/并发回收控制浮动垃圾 |
 | Concurrent Mode Failure | 并发阶段老年代占满 → 退化 Serial Old 全停顿，灾难性 STW | CMS 最大坑；G1 有停顿预测与 Mixed GC 提前回收 |
 | 内存碎片 | 标记-清除不压缩，碎片导致大对象分配失败触发 Full GC | G1/ZGC 复制/整理，无碎片 |
 | CPU 开销 | 并发阶段抢占业务 CPU，吞吐受损 | 现代收集器同样并发，但停顿与碎片问题已解决 |
@@ -245,7 +245,7 @@ CMS 是历史收集器（JDK 9 废弃、JDK 14 移除，被 G1 取代），面�
 G1 的「可预测停顿」本质是**空间换时间**：Region 细粒度让 GC 可以只收一部分（增量回收），配合停顿预测模型（-XX:MaxGCPauseMillis 软目标）动态决定「这轮收哪些 Region」；
 - **记忆集（RSet）**：记录「谁引用了本 Region 的对象」，跨 Region 引用靠写屏障维护，GC 时不必全堆扫描；
 - **并发标记**：SATB（Snapshot-At-The-Beginning）——并发标记开始时打快照，期间变化记录在 SATB 队列，重新标记时补处理，保证标记不漏；
-- **回收**：Young GC（Eden 满触发，STW，多线程并行复制）；**混合回收（Mixed GC）**：整堆占用达到 IHOP 阈值（`-XX:InitiatingHeapOccupancyPercent`，JDK 9+ 默认随停顿目标自适应调整、45 只是初始值）触发并发标记后，并发标记 + 选择「回收收益最高」的 Region 集合（停顿预测模型：根据历史停顿估算每个 Region 的回收成本，满足 -XX:MaxGCPauseMillis 目标）；
+- **回收**：Young GC（Eden 满触发，STW，多线程并行复制）；**混合回收（Mixed GC）**：老年代容量占比达到 IHOP 阈值（`-XX:InitiatingHeapOccupancyPercent`，官方定义为**老年代容量百分比**；JDK 8 旧文档的「整堆占用」口径已过时，勿混用。JDK 9+ 默认自适应调整——依据并发标记耗时与老年代分配速率动态推算触发点，**不是随停顿目标调**，45 只是初始值）触发并发标记后，并发标记 + 选择「回收收益最高」的 Region 集合（停顿预测模型：根据历史停顿估算每个 Region 的回收成本，满足 -XX:MaxGCPauseMillis 目标）；
 - 特点：可预测停顿（软目标）、无碎片（复制算法）、适合中大堆（4GB~64GB 区间最强）；大对象 Humongous 分配与回收有额外开销。
 
 ### 3.5 ZGC：染色指针与读屏障
@@ -284,7 +284,7 @@ flowchart TD
     Q2 -- 否 --> G1
     Q1 -- 云原生容器多实例 --> G1S["每实例 G1 小堆<br/>少用超大堆"]
     G1 -->|Eden 满| YGC["Young GC 复制回收"]
-    G1 -->|整堆占用达 IHOP 阈值<br/>JDK9+ 自适应 初始 45| MGC["Mixed GC<br/>按收益选 Region"]
+    G1 -->|老年代占比达 IHOP 阈值<br/>JDK9+ 自适应 初始 45| MGC["Mixed GC<br/>按收益选 Region"]
     MGC -->|回收跟不上分配| FGC["Full GC 退化<br/>先查根因再调参"]
 ```
 
@@ -395,7 +395,7 @@ ThreadLocalMap 的 Entry key 是弱引用、**value 是强引用**：线程存�
 
 **Q3：Metaspace OOM 的隐藏原因？**
 
-解答：动态代理类无限生成、类加载器泄漏、脚本引擎动态编译三源头；查类加载器数量与各自加载类数定位暴涨者（`GC.class_stats` 默认触发 FGC，生产慎用）。
+解答：动态代理类无限生成、类加载器泄漏、脚本引擎动态编译三源头；查类加载器数量与各自加载类数定位暴涨者（`GC.class_stats` 仅 JDK 8–13 可用：JDK 8 需 `-XX:+UnlockDiagnosticVMOptions` 且默认触发 FGC，JDK 14 弃用、JDK 15 移除（JDK-8235334/8232759）；JDK 11+ 主推 `jcmd VM.metaspace` / `VM.classloader_stats` + MAT，生产慎用 FGC 类命令）。
 
 > 💡 **深入排查**：答题框架见 [33 · JVM 生产问题排查（面试答题框架版）](33-jvm-production-troubleshooting.md)；操作版见姊妹库 [java-troubleshooting-handbook](https://github.com/regding/java-troubleshooting-handbook)（01 方法论与工具箱、03 OOM、04 泄漏、07 CPU、08 线程锁、10 堆外容器）。
 
@@ -421,7 +421,7 @@ ThreadLocalMap 的 Entry key 是弱引用、**value 是强引用**：线程存�
 | Survivor | -XX:SurvivorRatio | 默认 8；对象存活率低可加大 Eden |
 | G1 | -XX:MaxGCPauseMillis | 停顿软目标（默认 200ms），不是硬保证 |
 | G1 | -XX:G1HeapRegionSize | Region 大小影响 Humongous 与大对象分配 |
-| G1 | -XX:InitiatingHeapOccupancyPercent | 整堆占用阈值触发并发标记；JDK 9+ 默认自适应，45 为初始值 |
+| G1 | -XX:InitiatingHeapOccupancyPercent | 老年代容量占比阈值触发并发标记（JDK 8 旧文档整堆口径勿混用）；JDK 9+ 依标记耗时与老年代分配速率自适应，45 为初始值 |
 | GC 线程 | -XX:ParallelGCThreads / ConcGCThreads | 默认按 CPU 核数，容器环境要显式评估 |
 | 大对象 | -XX:PretenureSizeThreshold | Parallel 直接进老年代阈值 |
 | 诊断 | -XX:+HeapDumpOnOutOfMemoryError + HeapDumpPath | 生产必开 |
@@ -502,7 +502,7 @@ java -Xms64m -Xmx64m -Xlog:gc* Garbage 2>&1 | head -20
 | 引用类型 | 强/软/弱/虚；ThreadLocal key 弱引用、value 强引用会泄漏 |
 | CMS 四大缺陷 | 浮动垃圾、CMF 退化、碎片、CPU 开销 |
 | G1 三件套 | Region 化、RSet 记忆集、SATB 并发标记 |
-| G1 混合回收 | 按停顿预测选高收益 Region 回收，IHOP JDK9+ 自适应（初始 45） |
+| G1 混合回收 | 按停顿预测选高收益 Region 回收，IHOP 为老年代占比阈值、JDK9+ 依标记耗时与分配速率自适应（初始 45） |
 | ZGC | 染色指针 + 读屏障实现并发转移，TB 级堆亚毫秒停顿 |
 | 分层编译 | 解释器→C1→C2，profiling 驱动，OSR 替换长循环 |
 | 方法内联 | JIT 核心优化，小方法少分派利于内联 |

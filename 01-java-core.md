@@ -441,7 +441,7 @@ flowchart LR
 
 ### 7.4 并发革命：虚拟线程与结构化并发
 
-> 📌 **canonical 标注**：虚拟线程原理、pinning 与生产治理以 [03 章 §9](03-concurrency.md) 为准，本节只讲它在 Java 版本演进中的位置。
+> 📌 **canonical 标注**：虚拟线程原理与 pinning 以 [03 章 §9](03-concurrency.md) 为准，生产排查见姊妹库 [handbook 14 章](https://github.com/regding/java-troubleshooting-handbook/blob/main/14-virtual-threads.md)，本节只讲它在 Java 版本演进中的位置。
 
 - 虚拟线程（JDK 19 预览 / **21 转正 JEP 444**）：JVM 调度的轻量线程，阻塞时自动从载体线程卸载（unmount），百万级并发成为可能；适合 IO 密集；**JDK 24 JEP 491 修复了 synchronized 导致的 pinning**（见 03 章 §9.1），虚拟线程进入 synchronized 不再钉死载体线程；
 - 结构化并发：`StructuredTaskScope` 让并发任务的「生命周期跟随代码块」、统一错误处理与取消；**JDK 19 孵化 → 21/22/23/24 四次预览（JEP 453/462/480/499）→ 25 第五次预览（JEP 505）→ 26 第六次（JEP 525）/ 27 第七次预览（JEP 533）**；**JEP 543 已列入 JDK 28（2027-03）JEP 清单转正（无预览后缀、API 定型，2026-11 核实）**——第七次预览中 `FailedException` 改为 `ExecutionException`，与 `Future.get()` 异常模型统一；与之配套的 `ScopedValue` 已在 **Java 25 JEP 506 转正**为标准 API。
